@@ -141,4 +141,3 @@ class _HistState extends State<HistoryPage> {
     );
   }
 }
-￼Enter
