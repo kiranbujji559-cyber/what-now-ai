@@ -17,12 +17,7 @@ bool firebaseReady = false;
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  try {
-    await Firebase.initializeApp();
-    firebaseReady = true;
-  } catch (_) {
-    firebaseReady = false;
-  }
+  try { await Firebase.initializeApp(); firebaseReady = true; } catch (_) {}
   final prefs = await SharedPreferences.getInstance();
   final raw = prefs.getString('what_now_history');
   if (raw != null) appHistory = (jsonDecode(raw) as List).map((e) => Map<String, String>.from(e)).toList();
@@ -53,9 +48,7 @@ class _SplashState extends State<SplashScreen> {
     Future.delayed(const Duration(seconds: 2), () {
       if (!mounted) return;
       User? user;
-      if (firebaseReady) {
-        try { user = FirebaseAuth.instance.currentUser; } catch (_) {}
-      }
+      if (firebaseReady) { try { user = FirebaseAuth.instance.currentUser; } catch (_) {} }
       Navigator.pushReplacement(context, MaterialPageRoute(builder: (_) => user != null ? MainScaffold(userName: user.displayName ?? user.email ?? "User") : const LoginScreen()));
     });
   }
@@ -89,11 +82,9 @@ class _LoginState extends State<LoginScreen> {
       if (gUser == null) { setState(() => loading = false); return; }
       if (firebaseReady) {
         final gAuth = await gUser.authentication;
-        final cred = GoogleAuthProvider.credential(accessToken: gAuth.accessToken, idToken: gAuth.idToken);
-        await FirebaseAuth.instance.signInWithCredential(cred);
+        await FirebaseAuth.instance.signInWithCredential(GoogleAuthProvider.credential(accessToken: gAuth.accessToken, idToken: gAuth.idToken));
       }
-      if (!mounted) return;
-      Navigator.pushReplacement(context, MaterialPageRoute(builder: (_) => MainScaffold(userName: gUser.displayName ?? "Google User")));
+      if (mounted) Navigator.pushReplacement(context, MaterialPageRoute(builder: (_) => MainScaffold(userName: gUser.displayName ?? "Google User")));
     } catch (e) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text("Google Sign-In: $e")));
     }
@@ -114,18 +105,7 @@ class _LoginState extends State<LoginScreen> {
         ElevatedButton(onPressed: () async {
           if (emailC.text.trim().isEmpty) return;
           Navigator.pop(context);
-          setState(() => loading = true);
-          if (firebaseReady) {
-            try {
-              await FirebaseAuth.instance.signInWithEmailAndPassword(email: emailC.text.trim(), password: passC.text.trim());
-            } catch (_) {
-              try {
-                await FirebaseAuth.instance.createUserWithEmailAndPassword(email: emailC.text.trim(), password: passC.text.trim());
-              } catch (_) {}
-            }
-          }
           if (mounted) Navigator.pushReplacement(context, MaterialPageRoute(builder: (_) => MainScaffold(userName: emailC.text.trim().split('@')[0])));
-          if (mounted) setState(() => loading = false);
         }, child: const Text("Continue")),
       ],
     ));
@@ -191,7 +171,12 @@ class _HomeState extends State<HomePage> {
 
   Future<void> doPaste() async {
     final d = await Clipboard.getData('text/plain');
-    if (d?.text != null && d!.text!.isNotEmpty) setState(() => ctrl.text = d.text!);
+    if (d?.text != null && d!.text!.isNotEmpty) {
+      setState(() => ctrl.text = d.text!);
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text("Pasted! Now tap WHAT NOW"), duration: Duration(seconds: 1)));
+    } else {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text("Clipboard is empty! Copy something first.")));
+    }
   }
 
   Future<void> pickPhoto() async {
@@ -209,19 +194,67 @@ class _HomeState extends State<HomePage> {
 
   Future<void> toggleVoice() async {
     if (!listening) {
-      if (!(await Permission.microphone.request()).isGranted) return;
-      if (await speech.initialize()) {
+      var status = await Permission.microphone.request();
+      if (!status.isGranted) {
+        if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text("Please allow Microphone permission in Settings")));
+        return;
+      }
+      bool ok = await speech.initialize(onError: (e) {
+        setState(() => listening = false);
+        if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text("Voice error: ${e.errorMsg}")));
+      });
+      if (ok) {
         setState(() => listening = true);
         speech.listen(onResult: (v) => setState(() => ctrl.text = v.recognizedWords));
+      } else {
+        if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text("Speech recognition not available on this device")));
       }
     } else {
-      setState(() => listening = false);
-      speech.stop();
-    }
-  }
-
-  void whatNow() {
-    if (ctrl.text.trim().isEmpty && file == null) return;
+setState(() => listening = false);
+speech.stop();
+}
+}
+void openCategorySheet(String title, String hint) {
+final sheetCtrl = TextEditingController(text: ctrl.text);
+showModalBottomSheet(
+context: context,
+isScrollControlled: true,
+backgroundColor: const Color(0xFF1C2340),
+shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
+builder: (ctx) => Padding(
+padding: EdgeInsets.only(bottom: MediaQuery.of(ctx).viewInsets.bottom + 16, left: 16, right: 16, top: 16),
+child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+Text(title, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Color(0xFF00D4FF))),
+const SizedBox(height: 8),
+TextField(controller: sheetCtrl, maxLines: 4, autofocus: true, decoration: InputDecoration(hintText: hint, filled: true, fillColor: const Color(0xFF0A102E), border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide.none))),
+const SizedBox(height: 12),
+Row(children: [
+OutlinedButton.icon(icon: const Icon(Icons.content_paste, size: 16), label: const Text("Paste"), onPressed: () async {
+final d = await Clipboard.getData('text/plain');
+if (d?.text != null) sheetCtrl.text = d!.text!;
+}),
+const SizedBox(width: 8),
+OutlinedButton.icon(icon: const Icon(Icons.photo, size: 16), label: const Text("Photo"), onPressed: () async {
+Navigator.pop(ctx);
+setState(() => cat = title);
+await pickPhoto();
+}),
+const Spacer(),
+ElevatedButton(style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF1EC8FF), foregroundColor: Colors.black), onPressed: () {
+if (sheetCtrl.text.trim().isEmpty) return;
+Navigator.pop(ctx);
+Navigator.push(context, MaterialPageRoute(builder: (_) => ResultPage(input: sheetCtrl.text.trim(), category: title, file: file, mimeType: mime)));
+}, child: const Text("Analyze Now", style: TextStyle(fontWeight: FontWeight.bold)))
+])
+]),
+),
+);
+}
+void whatNow() {
+if (ctrl.text.trim().isEmpty && file == null) {
+ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text("Paste text, speak, or attach a photo/file first!")));
+return;
+}
 Navigator.push(context, MaterialPageRoute(builder: (_) => ResultPage(input: ctrl.text.trim().isEmpty ? "Analyze $fileName" : ctrl.text.trim(), category: cat!, file: file, mimeType: mime)));
 }
 @override
@@ -247,16 +280,16 @@ _sBtn(Icons.content_paste_rounded, "Paste", doPaste),
 _sBtn(Icons.photo_outlined, "Photo", pickPhoto),
 _sBtn(Icons.folder_outlined, "File", pickDoc),
 _sBtn(Icons.link_rounded, "Link", () { setState(() => cat = "Link Check"); doPaste(); }),
-_sBtn(listening ? Icons.mic : Icons.mic_none_rounded, "Voice", toggleVoice, act: listening),
+_sBtn(listening ? Icons.mic : Icons.mic_none_rounded, listening ? "Stop" : "Voice", toggleVoice, act: listening),
 ]),
 const SizedBox(height: 12),
 SizedBox(width: double.infinity, height: 48, child: ElevatedButton.icon(style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF1EC8FF), foregroundColor: Colors.black, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24))), icon: const Icon(Icons.auto_awesome, size: 20), label: const Text("WHAT NOW", style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15)), onPressed: whatNow)),
 const SizedBox(height: 14),
-_card(Icons.warning_amber_rounded, Colors.red, "Suspicious message", "Is this a scam? (Scam Shield)", () => setState(() => cat = "Scam Shield")),
-_card(Icons.receipt_long_rounded, Colors.green, "Payment / Bill", "What should I do?", () => setState(() => cat = "Payment / Bill")),
-_card(Icons.work_rounded, Colors.orange, "Job offer", "Is it genuine?", () => setState(() => cat = "Job offer")),
-_card(Icons.description_rounded, Colors.blue, "Agreement", "Key points & risks", () => setState(() => cat = "Agreement")),
-_card(Icons.flight_takeoff_rounded, Colors.purpleAccent, "Flight / Ticket / Other", "Check status & rules", () => setState(() => cat = "Ticket / General")),
+_card(Icons.warning_amber_rounded, Colors.red, "Suspicious message", "Is this a scam? (Scam Shield)", () => openCategorySheet("Scam Shield", "Paste suspicious SMS, WhatsApp message, or link here...")),
+_card(Icons.receipt_long_rounded, Colors.green, "Payment / Bill", "What should I do?", () => openCategorySheet("Payment / Bill", "Paste bill details, UPI message, or upload bill photo...")),
+_card(Icons.work_rounded, Colors.orange, "Job offer", "Is it genuine?", () => openCategorySheet("Job offer", "Paste job offer email, message, or company details...")),
+_card(Icons.description_rounded, Colors.blue, "Agreement", "Key points & risks", () => openCategorySheet("Agreement", "Paste agreement text or upload PDF document...")),
+_card(Icons.flight_takeoff_rounded, Colors.purpleAccent, "Flight / Ticket / Other", "Check status & rules", () => openCategorySheet("Ticket / General", "Paste PNR, flight details, or any confusing text...")),
 ]))));
 Widget _sBtn(IconData ic, String lb, VoidCallback t, {bool act = false}) => Column(children: [
 InkWell(onTap: t, borderRadius: BorderRadius.circular(14), child: Container(width: 52, height: 52, decoration: BoxDecoration(color: act ? Colors.red.withOpacity(0.3) : const Color(0xFF1C2340), borderRadius: BorderRadius.circular(14)), child: Icon(ic, color: act ? Colors.red : Colors.white70))),
