@@ -222,4 +222,50 @@ class _HomeState extends State<HomePage> {
 
   void whatNow() {
     if (ctrl.text.trim().isEmpty && file == null) return;
-
+Navigator.push(context, MaterialPageRoute(builder: (_) => ResultPage(input: ctrl.text.trim().isEmpty ? "Analyze $fileName" : ctrl.text.trim(), category: cat!, file: file, mimeType: mime)));
+}
+@override
+Widget build(BuildContext context) => SafeArea(child: Padding(padding: const EdgeInsets.all(14), child: SingleChildScrollView(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+Row(children: [
+ClipRRect(borderRadius: BorderRadius.circular(8), child: Image.asset('assets/icon.png', width: 36, height: 36, fit: BoxFit.cover)),
+const SizedBox(width: 8),
+const Text("WHAT NOW AI", style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
+const Spacer(),
+if (cat != "General") Chip(label: Text(cat!, style: const TextStyle(fontSize: 11)), onDeleted: () => setState(() => cat = "General"))
+]),
+const SizedBox(height: 14),
+const Text("Anything confusing?\nSend a message, screenshot,\ndocument, link or photo.", style: TextStyle(fontSize: 17, fontWeight: FontWeight.w600, height: 1.3)),
+const SizedBox(height: 12),
+Container(padding: const EdgeInsets.all(10), decoration: BoxDecoration(color: const Color(0xFF1C2340), borderRadius: BorderRadius.circular(16)), child: Column(children: [
+TextField(controller: ctrl, maxLines: 4, decoration: const InputDecoration(hintText: "Paste or type here...", hintStyle: TextStyle(color: Colors.white38), border: InputBorder.none)),
+if (fileName != null) Row(children: [const Icon(Icons.attach_file, size: 16, color: Color(0xFF00D4FF)), const SizedBox(width: 6), Expanded(child: Text(fileName!, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12))), GestureDetector(onTap: () => setState(() { file = null; fileName = null; }), child: const Icon(Icons.close, size: 16, color: Colors.red))]),
+Align(alignment: Alignment.centerRight, child: IconButton(icon: const Icon(Icons.send_rounded, color: Colors.white70), onPressed: whatNow))
+])),
+const SizedBox(height: 12),
+Row(mainAxisAlignment: MainAxisAlignment.spaceAround, children: [
+_sBtn(Icons.content_paste_rounded, "Paste", doPaste),
+_sBtn(Icons.photo_outlined, "Photo", pickPhoto),
+_sBtn(Icons.folder_outlined, "File", pickDoc),
+_sBtn(Icons.link_rounded, "Link", () { setState(() => cat = "Link Check"); doPaste(); }),
+_sBtn(listening ? Icons.mic : Icons.mic_none_rounded, "Voice", toggleVoice, act: listening),
+]),
+const SizedBox(height: 12),
+SizedBox(width: double.infinity, height: 48, child: ElevatedButton.icon(style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF1EC8FF), foregroundColor: Colors.black, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24))), icon: const Icon(Icons.auto_awesome, size: 20), label: const Text("WHAT NOW", style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15)), onPressed: whatNow)),
+const SizedBox(height: 14),
+_card(Icons.warning_amber_rounded, Colors.red, "Suspicious message", "Is this a scam? (Scam Shield)", () => setState(() => cat = "Scam Shield")),
+_card(Icons.receipt_long_rounded, Colors.green, "Payment / Bill", "What should I do?", () => setState(() => cat = "Payment / Bill")),
+_card(Icons.work_rounded, Colors.orange, "Job offer", "Is it genuine?", () => setState(() => cat = "Job offer")),
+_card(Icons.description_rounded, Colors.blue, "Agreement", "Key points & risks", () => setState(() => cat = "Agreement")),
+_card(Icons.flight_takeoff_rounded, Colors.purpleAccent, "Flight / Ticket / Other", "Check status & rules", () => setState(() => cat = "Ticket / General")),
+]))));
+Widget _sBtn(IconData ic, String lb, VoidCallback t, {bool act = false}) => Column(children: [
+InkWell(onTap: t, borderRadius: BorderRadius.circular(14), child: Container(width: 52, height: 52, decoration: BoxDecoration(color: act ? Colors.red.withOpacity(0.3) : const Color(0xFF1C2340), borderRadius: BorderRadius.circular(14)), child: Icon(ic, color: act ? Colors.red : Colors.white70))),
+const SizedBox(height: 4),
+Text(lb, style: const TextStyle(fontSize: 11, color: Colors.white70))
+]);
+Widget _card(IconData ic, Color c, String t, String sub, VoidCallback tap) => Padding(padding: const EdgeInsets.only(bottom: 10), child: InkWell(onTap: tap, borderRadius: BorderRadius.circular(14), child: Container(padding: const EdgeInsets.all(14), decoration: BoxDecoration(color: const Color(0xFF1C2340), borderRadius: BorderRadius.circular(14)), child: Row(children: [
+Container(padding: const EdgeInsets.all(8), decoration: BoxDecoration(color: c.withOpacity(0.15), borderRadius: BorderRadius.circular(10)), child: Icon(ic, color: c, size: 22)),
+const SizedBox(width: 14),
+Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(t, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14)), Text(sub, style: const TextStyle(color: Colors.white54, fontSize: 12))])
+]))));
+}
