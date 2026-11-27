@@ -34,17 +34,21 @@ class _ResState extends State<ResultPage> {
 
   Future<void> runAI() async {
     if (geminiApiKey.isEmpty) {
-      setState(() { load = false; resText = "API Key Missing in GitHub Secrets!"; });
+      setState(() { load = false; resText = "API Key Missing!"; });
       return;
     }
     try {
-      final prompt = "You are WHAT NOW AI (with Scam Shield). Reply in $appLanguage language. Category: ${widget.category}. Analyze this and give:\n1. 🔍 WHAT THIS IS\n2. 🛡️ RISK & SAFETY CHECK (Safe / Caution / Scam)\n3. ✅ WHAT TO DO NOW (1, 2, 3 steps)\n\nInput: ${widget.input}";
+      final prompt = "You are WHAT NOW AI (with Scam Shield). Reply in $appLanguage language. Category: ${widget.category}. Analyze this and give:\n1. WHAT THIS IS\n2. RISK & SAFETY CHECK (Safe / Caution / Scam)\n3. WHAT TO DO NOW (1, 2, 3 steps)\n\nInput: ${widget.input}";
       List<Map<String, dynamic>> parts = [{"text": prompt}];
       if (widget.file != null && widget.mimeType != null) {
         parts.add({"inline_data": {"mime_type": widget.mimeType, "data": base64Encode(await widget.file!.readAsBytes())}});
       }
+      final uri = Uri.https(
+        '://googleapis.com',
+        '/v1beta/models/gemini-2.5-flash:generateContent',
+      );
       final r = await http.post(
-        Uri.parse("https://googleapis.com"),
+        uri,
         headers: {"Content-Type": "application/json", "x-goog-api-key": geminiApiKey},
         body: jsonEncode({"contents": [{"parts": parts}]}),
       );
@@ -141,3 +145,4 @@ class _HistState extends State<HistoryPage> {
     );
   }
 }
+
