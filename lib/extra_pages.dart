@@ -38,13 +38,13 @@ class _ResState extends State<ResultPage> {
       return;
     }
     try {
-      final prompt = "You are WHAT NOW AI (with Scam Shield). Reply in $appLanguage language. Category: ${widget.category}. Analyze this and give:\n1. WHAT THIS IS\n2. RISK & SAFETY CHECK (Safe / Caution / Scam)\n3. WHAT TO DO NOW (1, 2, 3 steps)\n\nInput: ${widget.input}";
+      final prompt = "You are WHAT NOW AI (with Scam Shield). Reply in $appLanguage language. Category: ${widget.category}. Analyze this carefully and give:\n1. 🔍 WHAT THIS IS (Clear Explanation)\n2. 🛡️ RISK & SAFETY CHECK (Safe / Caution / High Risk Scam)\n3. ✅ WHAT TO DO NOW (Exact 1, 2, 3 Action Steps)\n\nInput: ${widget.input}";
       List<Map<String, dynamic>> parts = [{"text": prompt}];
       if (widget.file != null && widget.mimeType != null) {
         parts.add({"inline_data": {"mime_type": widget.mimeType, "data": base64Encode(await widget.file!.readAsBytes())}});
       }
       final host = "generativelanguage" ".googleapis.com";
-      final path = "/v1beta/models/" "gemini-2.5-flash:generateContent";
+      final path = "/v1beta/models/" "gemini-3.8-flash:generateContent";
       final uri = Uri.https(host, path);
       final r = await http.post(
         uri,
@@ -53,7 +53,7 @@ class _ResState extends State<ResultPage> {
       );
       if (r.statusCode == 200) {
         final d = jsonDecode(r.body);
-        final txt = d['candidates']['content']['parts']['text'];
+        final txt = d['candidates'][0]['content']['parts'][0]['text'];
         setState(() { resText = txt; load = false; });
         appHistory.insert(0, {
           "title": widget.input.length > 40 ? "${widget.input.substring(0, 40)}..." : widget.input,
@@ -78,7 +78,7 @@ class _ResState extends State<ResultPage> {
       body: Padding(
         padding: const EdgeInsets.all(16),
         child: load
-            ? const Center(child: CircularProgressIndicator(color: Color(0xFF00D4FF)))
+            ? const Center(child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [CircularProgressIndicator(color: Color(0xFF00D4FF)), SizedBox(height: 14), Text("Analyzing with WHAT NOW AI...", style: TextStyle(color: Colors.white70))]))
             : SingleChildScrollView(
                 child: Container(
                   width: double.infinity,
@@ -109,7 +109,15 @@ class _HistState extends State<HistoryPage> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Text("History", style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
+            Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+              const Text("History", style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
+              if (appHistory.isNotEmpty)
+                IconButton(icon: const Icon(Icons.delete_outline, color: Colors.redAccent), onPressed: () async {
+                  appHistory.clear();
+                  await saveHist();
+                  setState(() {});
+                })
+            ]),
             const SizedBox(height: 10),
             TextField(
               onChanged: (v) => setState(() => s = v),
@@ -126,14 +134,11 @@ class _HistState extends State<HistoryPage> {
                         child: ListTile(
                           title: Text(list[i]["title"]!, maxLines: 1, overflow: TextOverflow.ellipsis),
                           subtitle: Text("${list[i]["type"]} • ${list[i]["time"]}", style: const TextStyle(color: Colors.white54, fontSize: 12)),
-                          onTap: () => showDialog(
-                            context: context,
-                            builder: (_) => AlertDialog(
-                              backgroundColor: const Color(0xFF1C2340),
-                              title: Text(list[i]["type"]!),
-                              content: SingleChildScrollView(child: Text(list[i]["content"]!)),
-                            ),
-                          ),
+                          onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => Scaffold(
+                            backgroundColor: const Color(0xFF0A102E),
+                            appBar: AppBar(backgroundColor: const Color(0xFF0A102E), title: Text(list[i]["type"]!)),
+                            body: SingleChildScrollView(padding: const EdgeInsets.all(16), child: SelectableText(list[i]["content"]!, style: const TextStyle(fontSize: 15, height: 1.5))),
+                          ))),
                         ),
                       ),
                     ),
