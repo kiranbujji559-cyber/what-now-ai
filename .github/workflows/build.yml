@@ -21,11 +21,11 @@ jobs:
           mkdir -p assets android/app
           cp /tmp/icon.png assets/icon.png
           cp /tmp/google-services.json android/app/google-services.json || true
-          sed -i 's/<application/<uses-permission android:name="android.permission.INTERNET"\/>\n    <uses-permission android:name="android.permission.RECORD_AUDIO"\/>\n    <application/' android/app/src/main/AndroidManifest.xml
+          sed -i 's/android:label="what_now_ai"/android:label="WHAT NOW AI"/' android/app/src/main/AndroidManifest.xml
       - run: flutter pub get
       - run: dart run flutter_launcher_icons
       - run: flutter build apk --release --dart-define=GEMINI_API_KEY=${{ secrets.GEMINI_API_KEY }}
       - uses: actions/upload-artifact@v4
         with:
-          name: what-now-ai-apk
+          name: WHAT NOW AI
           path: build/app/outputs/flutter-apk/app-release.apk
