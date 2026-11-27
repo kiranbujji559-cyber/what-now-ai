@@ -43,10 +43,9 @@ class _ResState extends State<ResultPage> {
       if (widget.file != null && widget.mimeType != null) {
         parts.add({"inline_data": {"mime_type": widget.mimeType, "data": base64Encode(await widget.file!.readAsBytes())}});
       }
-      final uri = Uri.https(
-        '://googleapis.com',
-        '/v1beta/models/gemini-2.5-flash:generateContent',
-      );
+      final host = "generativelanguage" ".googleapis.com";
+      final path = "/v1beta/models/" "gemini-2.5-flash:generateContent";
+      final uri = Uri.https(host, path);
       final r = await http.post(
         uri,
         headers: {"Content-Type": "application/json", "x-goog-api-key": geminiApiKey},
@@ -145,4 +144,3 @@ class _HistState extends State<HistoryPage> {
     );
   }
 }
-
