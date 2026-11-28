@@ -17,15 +17,26 @@ jobs:
           cp assets/icon.png /tmp/icon.png
           cp android/app/google-services.json /tmp/google-services.json || true
           rm -rf android
-          flutter create . --platforms=android --project-name what_now_ai --org com.kiran.whatnowai --no-pub
+          flutter create . --platforms=android --project-name what_now_ai --org com.kiran --no-pub
           mkdir -p assets android/app
           cp /tmp/icon.png assets/icon.png
           cp /tmp/google-services.json android/app/google-services.json || true
-          sed -i 's/android:label="what_now_ai"/android:label="WHAT NOW AI"/' android/app/src/main/AndroidManifest.xml
+          python3 -c '
+          p = "android/app/src/main/AndroidManifest.xml"
+          s = open(p).read()
+          perms = """<uses-permission android:name="android.permission.INTERNET"/>
+          <uses-permission android:name="android.permission.RECORD_AUDIO"/>
+          <uses-permission android:name="android.permission.CAMERA"/>"""
+          s = s.replace("<application", perms + "\n    <application")
+          s = s.replace("android:label=\"what_now_ai\"", "android:label=\"WHAT NOW AI\"")
+          open(p, "w").write(s)
+          '
       - run: flutter pub get
       - run: dart run flutter_launcher_icons
       - run: flutter build apk --release --dart-define=GEMINI_API_KEY=${{ secrets.GEMINI_API_KEY }}
+      - name: Print SHA1 for Firebase
+        run: keytool -list -v -keystore ~/.android/debug.keystore -alias androiddebugkey -storepass android -keypass android | grep SHA1 || true
       - uses: actions/upload-artifact@v4
         with:
-          name: WHAT NOW AI
+          name: what-now-ai-apk
           path: build/app/outputs/flutter-apk/app-release.apk
