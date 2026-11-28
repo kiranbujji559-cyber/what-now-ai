@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/material.dart';
@@ -35,11 +36,13 @@ class _ResState extends State<ResultPage> {
   Future<http.Response> _callModel(String modelName, List<Map<String, dynamic>> parts) async {
     final host = "generativelanguage" ".googleapis.com";
     final path = "/v1beta/models/$modelName:generateContent";
-    return await http.post(
-      Uri.https(host, path),
-      headers: {"Content-Type": "application/json", "x-goog-api-key": geminiApiKey},
-      body: jsonEncode({"contents": [{"parts": parts}]}),
-    );
+    return await http
+        .post(
+          Uri.https(host, path),
+          headers: {"Content-Type": "application/json", "x-goog-api-key": geminiApiKey},
+          body: jsonEncode({"contents": [{"parts": parts}]}),
+        )
+        .timeout(const Duration(seconds: 25));
   }
 
   Future<void> runAI() async {
@@ -48,23 +51,29 @@ class _ResState extends State<ResultPage> {
       return;
     }
     try {
-      final prompt = "You are WHAT NOW AI (with Scam Shield). Reply in $appLanguage language. Category: ${widget.category}. Analyze this carefully and give:\n1. WHAT THIS IS (Clear Explanation)\n2. RISK & SAFETY CHECK (Safe / Caution / High Risk Scam)\n3. WHAT TO DO NOW (Exact 1, 2, 3 Action Steps)\n\nInput: ${widget.input}";
+      final prompt = "You are WHAT NOW AI (with Scam Shield). Reply in $appLanguage language. Category: ${widget.category}. Be concise, clear, and give:\n1. WHAT THIS IS\n2. RISK & SAFETY CHECK (Safe / Caution / High Risk Scam)\n3. WHAT TO DO NOW (1, 2, 3 Action Steps)\n\nInput: ${widget.input}";
       List<Map<String, dynamic>> parts = [{"text": prompt}];
       if (widget.file != null && widget.mimeType != null) {
-        parts.add({"inline_data": {"mime_type": widget.mimeType, "data": base64Encode(await widget.file!.readAsBytes())}});
+        final bytes = await widget.file!.readAsBytes();
+        if (bytes.lengthInBytes > 4 * 1024 * 1024) {
+          setState(() { load = false; resText = "File too large (>4MB). Please upload a smaller photo or PDF."; });
+          return;
+        }
+        parts.add({"inline_data": {"mime_type": widget.mimeType, "data": base64Encode(bytes)}});
       }
 
       http.Response? r;
-      final models = ["gemini-3.8-flash", "gemini-3.8-flash-lite", "gemini-3.8-flash"];
+      final models = ["gemini-2.5-flash", "gemini-3.8-flash"];
       for (final m in models) {
-        r = await _callModel(m, parts);
-        if (r.statusCode == 200) break;
-        await Future.delayed(const Duration(seconds: 2));
+        try {
+          r = await _callModel(m, parts);
+          if (r.statusCode == 200) break;
+        } catch (_) {}
       }
 
       if (r != null && r.statusCode == 200) {
         final d = jsonDecode(r.body);
-        final rawText = d['candidates'][0]['content']['parts'][0]['text'] as String;
+        final rawText = d['candidates']['content']['parts']['text'] as String;
         final cleanText = rawText.replaceAll('### ', '').replaceAll('**', '');
         setState(() { resText = cleanText; load = false; });
         appHistory.insert(0, {
@@ -75,10 +84,10 @@ class _ResState extends State<ResultPage> {
         });
         await saveHist();
       } else {
-        setState(() { load = false; resText = "Error (${r?.statusCode}): ${r?.body}"; });
+        setState(() { load = false; resText = "Server busy (${r?.statusCode ?? 'Timeout'}). Please tap Back and try again."; });
       }
     } catch (e) {
-      setState(() { load = false; resText = "Connection error: $e"; });
+      setState(() { load = false; resText = "Error: $e"; });
     }
   }
 
@@ -90,7 +99,7 @@ class _ResState extends State<ResultPage> {
       body: Padding(
         padding: const EdgeInsets.all(16),
         child: load
-            ? const Center(child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [CircularProgressIndicator(color: Color(0xFF00D4FF)), SizedBox(height: 14), Text("Analyzing with WHAT NOW AI...", style: TextStyle(color: Colors.white70))]))
+            ? const Center(child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [CircularProgressIndicator(color: Color(0xFF00D4FF)), SizedBox(height: 14), Text("Analyzing fast (3-5 sec)...", style: TextStyle(color: Colors.white70))]))
             : SingleChildScrollView(
                 child: Container(
                   width: double.infinity,
@@ -161,4 +170,3 @@ class _HistState extends State<HistoryPage> {
     );
   }
 }
-
