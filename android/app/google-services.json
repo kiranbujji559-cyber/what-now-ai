@@ -36,12 +36,57 @@
     },
     {
       "client_info": {
+        "mobilesdk_app_id": "1:660360420567:android:dc0eb7e108e4a83ec56492",
+        "android_client_info": {
+          "package_name": "com.kiran.what_now_ai"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "660360420567-0pcqgnhr0d6sn1u8v2avebkamvf8bi76.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.kiran.what_now_ai",
+            "certificate_hash": "d0023e774d701a498024815f56018e09bf8b1afa"
+          }
+        },
+        {
+          "client_id": "660360420567-uc9a1ck2buqgugnlnph0o2sh6tubejhe.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAJup2a5qkAMLm4Hj4vak5K4vyay0ppoRU"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "660360420567-uc9a1ck2buqgugnlnph0o2sh6tubejhe.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    },
+    {
+      "client_info": {
         "mobilesdk_app_id": "1:660360420567:android:165729fbdc1f6537c56492",
         "android_client_info": {
           "package_name": "com.kiran.whatnowai"
         }
       },
       "oauth_client": [
+        {
+          "client_id": "660360420567-fia8lr1tavkojl61942jj6tiba58sdcg.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.kiran.whatnowai",
+            "certificate_hash": "d0023e774d701a498024815f56018e09bf8b1afa"
+          }
+        },
         {
           "client_id": "660360420567-uc9a1ck2buqgugnlnph0o2sh6tubejhe.apps.googleusercontent.com",
           "client_type": 3
