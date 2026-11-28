@@ -32,6 +32,16 @@ class _ResState extends State<ResultPage> {
     runAI();
   }
 
+  Future<http.Response> _callModel(String modelName, List<Map<String, dynamic>> parts) async {
+    final host = "generativelanguage" ".googleapis.com";
+    final path = "/v1beta/models/$modelName:generateContent";
+    return await http.post(
+      Uri.https(host, path),
+      headers: {"Content-Type": "application/json", "x-goog-api-key": geminiApiKey},
+      body: jsonEncode({"contents": [{"parts": parts}]}),
+    );
+  }
+
   Future<void> runAI() async {
     if (geminiApiKey.isEmpty) {
       setState(() { load = false; resText = "API Key Missing!"; });
@@ -43,30 +53,33 @@ class _ResState extends State<ResultPage> {
       if (widget.file != null && widget.mimeType != null) {
         parts.add({"inline_data": {"mime_type": widget.mimeType, "data": base64Encode(await widget.file!.readAsBytes())}});
       }
-      final host = "generativelanguage" ".googleapis.com";
-      final path = "/v1beta/models/" "gemini-3.8-flash:generateContent";
-      final uri = Uri.https(host, path);
-      final r = await http.post(
-        uri,
-        headers: {"Content-Type": "application/json", "x-goog-api-key": geminiApiKey},
-        body: jsonEncode({"contents": [{"parts": parts}]}),
-      );
+
+      // 1st Try: Main Model
+      var r = await _callModel("gemini-3.8-flash", parts);
+
+      // 2nd Try: Auto-Fallback if 503 High Demand
+      if (r.statusCode == 503 || r.statusCode == 429) {
+        await Future.delayed(const Duration(seconds: 1));
+        r = await _callModel("gemini-2.5-flash-lite", parts);
+      }
+
       if (r.statusCode == 200) {
         final d = jsonDecode(r.body);
-        final txt = d['candidates'][0]['content']['parts'][0]['text'];
-        setState(() { resText = txt; load = false; });
+        final rawText = d['candidates']['content']['parts']['text'] as String;
+        final cleanText = rawText.replaceAll('### ', '').replaceAll('**', '');
+        setState(() { resText = cleanText; load = false; });
         appHistory.insert(0, {
           "title": widget.input.length > 40 ? "${widget.input.substring(0, 40)}..." : widget.input,
           "type": widget.category,
           "time": DateTime.now().toString().substring(0, 16),
-          "content": txt,
+          "content": cleanText,
         });
         await saveHist();
       } else {
-        setState(() { load = false; resText = "AI Error (${r.statusCode}): ${r.body}"; });
+        setState(() { load = false; resText = "Server busy (${r.statusCode}). Please tap back and try again in 5 seconds."; });
       }
     } catch (e) {
-      setState(() { load = false; resText = "Error: $e"; });
+      setState(() { load = false; resText = "Network error. Please check internet connection."; });
     }
   }
 
@@ -149,3 +162,4 @@ class _HistState extends State<HistoryPage> {
     );
   }
 }
+
