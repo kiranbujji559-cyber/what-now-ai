@@ -48,24 +48,23 @@ class _ResState extends State<ResultPage> {
       return;
     }
     try {
-      final prompt = "You are WHAT NOW AI (with Scam Shield). Reply in $appLanguage language. Category: ${widget.category}. Analyze this carefully and give:\n1. 🔍 WHAT THIS IS (Clear Explanation)\n2. 🛡️ RISK & SAFETY CHECK (Safe / Caution / High Risk Scam)\n3. ✅ WHAT TO DO NOW (Exact 1, 2, 3 Action Steps)\n\nInput: ${widget.input}";
+      final prompt = "You are WHAT NOW AI (with Scam Shield). Reply in $appLanguage language. Category: ${widget.category}. Analyze this carefully and give:\n1. WHAT THIS IS (Clear Explanation)\n2. RISK & SAFETY CHECK (Safe / Caution / High Risk Scam)\n3. WHAT TO DO NOW (Exact 1, 2, 3 Action Steps)\n\nInput: ${widget.input}";
       List<Map<String, dynamic>> parts = [{"text": prompt}];
       if (widget.file != null && widget.mimeType != null) {
         parts.add({"inline_data": {"mime_type": widget.mimeType, "data": base64Encode(await widget.file!.readAsBytes())}});
       }
 
-      // 1st Try: Main Model
-      var r = await _callModel("gemini-3.8-flash", parts);
-
-      // 2nd Try: Auto-Fallback if 503 High Demand
-      if (r.statusCode == 503 || r.statusCode == 429) {
-        await Future.delayed(const Duration(seconds: 1));
-        r = await _callModel("gemini-2.5-flash-lite", parts);
+      http.Response? r;
+      final models = ["gemini-3.8-flash", "gemini-3.8-flash-lite", "gemini-3.8-flash"];
+      for (final m in models) {
+        r = await _callModel(m, parts);
+        if (r.statusCode == 200) break;
+        await Future.delayed(const Duration(seconds: 2));
       }
 
-      if (r.statusCode == 200) {
+      if (r != null && r.statusCode == 200) {
         final d = jsonDecode(r.body);
-        final rawText = d['candidates']['content']['parts']['text'] as String;
+        final rawText = d['candidates'][0]['content']['parts'][0]['text'] as String;
         final cleanText = rawText.replaceAll('### ', '').replaceAll('**', '');
         setState(() { resText = cleanText; load = false; });
         appHistory.insert(0, {
@@ -76,10 +75,10 @@ class _ResState extends State<ResultPage> {
         });
         await saveHist();
       } else {
-        setState(() { load = false; resText = "Server busy (${r.statusCode}). Please tap back and try again in 5 seconds."; });
+        setState(() { load = false; resText = "Error (${r?.statusCode}): ${r?.body}"; });
       }
     } catch (e) {
-      setState(() { load = false; resText = "Network error. Please check internet connection."; });
+      setState(() { load = false; resText = "Connection error: $e"; });
     }
   }
 
