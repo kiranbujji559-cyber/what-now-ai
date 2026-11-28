@@ -179,10 +179,10 @@ class _HomeState extends State<HomePage> {
     }
   }
 
-  Future<void> pickPhoto() async {
-    final img = await ImagePicker().pickImage(source: ImageSource.gallery);
+    Future<void> pickPhoto() async {
+    final img = await ImagePicker().pickImage(source: ImageSource.gallery, imageQuality: 50, maxWidth: 1024);
     if (img != null) setState(() { file = File(img.path); fileName = img.name; mime = "image/jpeg"; });
-  }
+    }
 
   Future<void> pickDoc() async {
     final res = await FilePicker.platform.pickFiles(type: FileType.custom, allowedExtensions: ['pdf', 'txt', 'jpg', 'png']);
