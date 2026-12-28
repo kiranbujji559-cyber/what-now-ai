@@ -103,9 +103,28 @@ class _LoginState extends State<LoginScreen> {
       ]),
       actions: [
         ElevatedButton(onPressed: () async {
-          if (emailC.text.trim().isEmpty) return;
+          final email = emailC.text.trim(), pass = passC.text;
+          if (email.isEmpty || pass.length < 6) {
+            ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text("Enter email and a password of 6+ characters")));
+            return;
+          }
           Navigator.pop(context);
-          if (mounted) Navigator.pushReplacement(context, MaterialPageRoute(builder: (_) => MainScaffold(userName: emailC.text.trim().split('@')[0])));
+          String name = email.split('@')[0];
+          if (firebaseReady) {
+            try {
+              try {
+                await FirebaseAuth.instance.signInWithEmailAndPassword(email: email, password: pass);
+              } on FirebaseAuthException catch (e) {
+                if (e.code == 'user-not-found' || e.code == 'invalid-credential') {
+                  await FirebaseAuth.instance.createUserWithEmailAndPassword(email: email, password: pass);
+                } else { rethrow; }
+              }
+            } on FirebaseAuthException catch (e) {
+              if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text("Email Sign-In: ${e.message}")));
+              return;
+            }
+          }
+          if (mounted) Navigator.pushReplacement(context, MaterialPageRoute(builder: (_) => MainScaffold(userName: name)));
         }, child: const Text("Continue")),
       ],
     ));
@@ -165,7 +184,7 @@ class HomePage extends StatefulWidget {
 class _HomeState extends State<HomePage> {
   final ctrl = TextEditingController();
   File? file;
-  String? fileName, mime, cat = "General";
+  String? fileName, mime, cat = "Scam Shield";
   bool listening = false;
   final stt.SpeechToText speech = stt.SpeechToText();
 
@@ -173,22 +192,31 @@ class _HomeState extends State<HomePage> {
     final d = await Clipboard.getData('text/plain');
     if (d?.text != null && d!.text!.isNotEmpty) {
       setState(() => ctrl.text = d.text!);
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text("Pasted! Now tap WHAT NOW"), duration: Duration(seconds: 1)));
+      whatNow(); // paste chesina ventane analyze
     } else {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text("Clipboard is empty! Copy something first.")));
     }
   }
 
-    Future<void> pickPhoto() async {
-    final img = await ImagePicker().pickImage(source: ImageSource.gallery, imageQuality: 50, maxWidth: 1024);
-    if (img != null) setState(() { file = File(img.path); fileName = img.name; mime = "image/jpeg"; });
-    }
+  Future<void> pickPhoto() async {
+    final src = await showModalBottomSheet<ImageSource>(context: context, backgroundColor: const Color(0xFF1C2340), builder: (c) => SafeArea(child: Column(mainAxisSize: MainAxisSize.min, children: [
+      ListTile(leading: const Icon(Icons.photo_camera_rounded), title: const Text("Camera"), onTap: () => Navigator.pop(c, ImageSource.camera)),
+      ListTile(leading: const Icon(Icons.photo_library_rounded), title: const Text("Gallery / Screenshot"), onTap: () => Navigator.pop(c, ImageSource.gallery)),
+    ])));
+    if (src == null) return;
+    final img = await ImagePicker().pickImage(source: src, imageQuality: 70, maxWidth: 1600);
+    if (img == null) return;
+    setState(() { file = File(img.path); fileName = img.name; mime = "image/jpeg"; });
+    whatNow(); // photo pick chesina ventane analyze
+  }
 
   Future<void> pickDoc() async {
-    final res = await FilePicker.platform.pickFiles(type: FileType.custom, allowedExtensions: ['pdf', 'txt', 'jpg', 'png']);
+    final res = await FilePicker.platform.pickFiles(type: FileType.custom, allowedExtensions: ['pdf', 'txt', 'jpg', 'jpeg', 'png']);
     if (res != null && res.files.single.path != null) {
       final ext = res.files.single.extension?.toLowerCase() ?? 'pdf';
-      setState(() { file = File(res.files.single.path!); fileName = res.files.single.name; mime = ext == 'pdf' ? 'application/pdf' : 'image/jpeg'; });
+      final m = {'pdf': 'application/pdf', 'txt': 'text/plain', 'png': 'image/png', 'jpg': 'image/jpeg', 'jpeg': 'image/jpeg'}[ext] ?? 'application/pdf';
+      setState(() { file = File(res.files.single.path!); fileName = res.files.single.name; mime = m; });
+      whatNow(); // file pick chesina ventane analyze
     }
   }
 
@@ -205,7 +233,17 @@ class _HomeState extends State<HomePage> {
       });
       if (ok) {
         setState(() => listening = true);
-        speech.listen(onResult: (v) => setState(() => ctrl.text = v.recognizedWords));
+        speech.listen(
+          listenFor: const Duration(seconds: 30),
+          pauseFor: const Duration(seconds: 3),
+          onResult: (v) {
+            setState(() => ctrl.text = v.recognizedWords);
+            if (v.finalResult) {
+              setState(() => listening = false);
+              if (v.recognizedWords.trim().isNotEmpty) whatNow();
+            }
+          },
+        );
       } else {
         if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text("Speech recognition not available on this device")));
       }
@@ -237,7 +275,7 @@ const SizedBox(width: 8),
 OutlinedButton.icon(icon: const Icon(Icons.photo, size: 16), label: const Text("Photo"), onPressed: () async {
 Navigator.pop(ctx);
 setState(() => cat = title);
-await pickPhoto();
+await pickPhoto(); // pickPhoto ippudu auto ga analyze chesthundi
 }),
 const Spacer(),
 ElevatedButton(style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF1EC8FF), foregroundColor: Colors.black), onPressed: () {
@@ -255,19 +293,53 @@ if (ctrl.text.trim().isEmpty && file == null) {
 ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text("Paste text, speak, or attach a photo/file first!")));
 return;
 }
-Navigator.push(context, MaterialPageRoute(builder: (_) => ResultPage(input: ctrl.text.trim().isEmpty ? "Analyze $fileName" : ctrl.text.trim(), category: cat!, file: file, mimeType: mime)));
+final f = file, m = mime, fn = fileName;
+Navigator.push(context, MaterialPageRoute(builder: (_) => ResultPage(input: ctrl.text.trim().isEmpty ? "Analyze this file: $fn" : ctrl.text.trim(), category: cat!, file: f, mimeType: m)));
+setState(() { file = null; fileName = null; mime = null; });
 }
+static const modes = [
+  {"name": "Scam Shield", "icon": Icons.shield_rounded, "color": Color(0xFFFF4D6D), "head": "Is this a scam?", "sub": "Check any SMS, WhatsApp, call, email, link, UPI or job offer in seconds."},
+  {"name": "Doc Explainer", "icon": Icons.description_rounded, "color": Color(0xFF4DA3FF), "head": "Don't understand a document?", "sub": "Bill, agreement, govt letter, medical report, policy: get it in simple words."},
+  {"name": "Study Buddy", "icon": Icons.school_rounded, "color": Color(0xFF3DDC97), "head": "Stuck on a lesson?", "sub": "Snap a textbook page or question: get explanation, notes and a quiz."},
+  {"name": "Ask Anything", "icon": Icons.auto_awesome, "color": Color(0xFFFFC145), "head": "Anything confusing?", "sub": "Send a message, screenshot, document, link or photo. Get clear actions."},
+];
+Map<String, Object> get curMode => modes.firstWhere((m) => m["name"] == cat, orElse: () => modes[0]);
+
 @override
-Widget build(BuildContext context) => SafeArea(child: Padding(padding: const EdgeInsets.all(14), child: SingleChildScrollView(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+Widget build(BuildContext context) {
+final m = curMode;
+final col = m["color"] as Color;
+return SafeArea(child: Padding(padding: const EdgeInsets.all(14), child: SingleChildScrollView(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
 Row(children: [
 ClipRRect(borderRadius: BorderRadius.circular(8), child: Image.asset('assets/icon.png', width: 36, height: 36, fit: BoxFit.cover)),
 const SizedBox(width: 8),
 const Text("WHAT NOW AI", style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
 const Spacer(),
-if (cat != "General") Chip(label: Text(cat!, style: const TextStyle(fontSize: 11)), onDeleted: () => setState(() => cat = "General"))
+Text("Hi, ${widget.userName.split(' ')[0]}", style: const TextStyle(color: Colors.white54, fontSize: 12)),
 ]),
+const SizedBox(height: 12),
+SizedBox(height: 40, child: ListView(scrollDirection: Axis.horizontal, children: modes.map((x) {
+final sel = x["name"] == cat;
+final c = x["color"] as Color;
+return Padding(padding: const EdgeInsets.only(right: 8), child: ChoiceChip(
+selected: sel,
+onSelected: (_) => setState(() => cat = x["name"] as String),
+avatar: Icon(x["icon"] as IconData, size: 16, color: sel ? Colors.black : c),
+label: Text(x["name"] as String, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: sel ? Colors.black : Colors.white)),
+selectedColor: c, backgroundColor: const Color(0xFF1C2340), showCheckmark: false,
+shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+));
+}).toList())),
 const SizedBox(height: 14),
-const Text("Anything confusing?\nSend a message, screenshot,\ndocument, link or photo.", style: TextStyle(fontSize: 17, fontWeight: FontWeight.w600, height: 1.3)),
+Container(width: double.infinity, padding: const EdgeInsets.all(16), decoration: BoxDecoration(gradient: LinearGradient(colors: [col.withOpacity(0.30), const Color(0xFF1C2340)]), borderRadius: BorderRadius.circular(18)), child: Row(children: [
+Icon(m["icon"] as IconData, color: col, size: 40),
+const SizedBox(width: 12),
+Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+Text(m["head"] as String, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
+const SizedBox(height: 4),
+Text(m["sub"] as String, style: const TextStyle(color: Colors.white70, fontSize: 12, height: 1.3)),
+])),
+])),
 const SizedBox(height: 12),
 Container(padding: const EdgeInsets.all(10), decoration: BoxDecoration(color: const Color(0xFF1C2340), borderRadius: BorderRadius.circular(16)), child: Column(children: [
 TextField(controller: ctrl, maxLines: 4, decoration: const InputDecoration(hintText: "Paste or type here...", hintStyle: TextStyle(color: Colors.white38), border: InputBorder.none)),
@@ -277,20 +349,36 @@ Align(alignment: Alignment.centerRight, child: IconButton(icon: const Icon(Icons
 const SizedBox(height: 12),
 Row(mainAxisAlignment: MainAxisAlignment.spaceAround, children: [
 _sBtn(Icons.content_paste_rounded, "Paste", doPaste),
-_sBtn(Icons.photo_outlined, "Photo", pickPhoto),
+_sBtn(Icons.photo_camera_outlined, "Photo", pickPhoto),
 _sBtn(Icons.folder_outlined, "File", pickDoc),
-_sBtn(Icons.link_rounded, "Link", () { setState(() => cat = "Link Check"); doPaste(); }),
+_sBtn(Icons.link_rounded, "Link", doPaste),
 _sBtn(listening ? Icons.mic : Icons.mic_none_rounded, listening ? "Stop" : "Voice", toggleVoice, act: listening),
 ]),
 const SizedBox(height: 12),
-SizedBox(width: double.infinity, height: 48, child: ElevatedButton.icon(style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF1EC8FF), foregroundColor: Colors.black, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24))), icon: const Icon(Icons.auto_awesome, size: 20), label: const Text("WHAT NOW", style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15)), onPressed: whatNow)),
-const SizedBox(height: 14),
-_card(Icons.warning_amber_rounded, Colors.red, "Suspicious message", "Is this a scam? (Scam Shield)", () => openCategorySheet("Scam Shield", "Paste suspicious SMS, WhatsApp message, or link here...")),
-_card(Icons.receipt_long_rounded, Colors.green, "Payment / Bill", "What should I do?", () => openCategorySheet("Payment / Bill", "Paste bill details, UPI message, or upload bill photo...")),
-_card(Icons.work_rounded, Colors.orange, "Job offer", "Is it genuine?", () => openCategorySheet("Job offer", "Paste job offer email, message, or company details...")),
-_card(Icons.description_rounded, Colors.blue, "Agreement", "Key points & risks", () => openCategorySheet("Agreement", "Paste agreement text or upload PDF document...")),
-_card(Icons.flight_takeoff_rounded, Colors.purpleAccent, "Flight / Ticket / Other", "Check status & rules", () => openCategorySheet("Ticket / General", "Paste PNR, flight details, or any confusing text...")),
+SizedBox(width: double.infinity, height: 50, child: ElevatedButton.icon(style: ElevatedButton.styleFrom(backgroundColor: col, foregroundColor: Colors.black, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(25))), icon: Icon(m["icon"] as IconData, size: 20), label: Text(cat == "Scam Shield" ? "CHECK NOW" : (cat == "Doc Explainer" ? "EXPLAIN" : (cat == "Study Buddy" ? "TEACH ME" : "WHAT NOW")), style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15)), onPressed: whatNow)),
+const SizedBox(height: 16),
+const Text("Quick checks", style: TextStyle(fontWeight: FontWeight.bold, color: Colors.white70)),
+const SizedBox(height: 8),
+if (cat == "Scam Shield") ...[
+_card(Icons.sms_failed_rounded, Colors.red, "SMS / WhatsApp message", "KYC, prize, parcel, bank alerts", () => openCategorySheet("Scam Shield", "Paste the suspicious message here...")),
+_card(Icons.link_off_rounded, Colors.deepOrange, "Suspicious link / website", "Fake shopping, login, payment pages", () => openCategorySheet("Scam Shield", "Paste the link here...")),
+_card(Icons.currency_rupee_rounded, Colors.green, "UPI / payment request", "Collect request, refund, QR scams", () => openCategorySheet("Scam Shield", "Paste the UPI message or upload a screenshot...")),
+_card(Icons.work_rounded, Colors.orange, "Job / loan offer", "Work from home, task, instant loan", () => openCategorySheet("Scam Shield", "Paste the job or loan offer...")),
+] else if (cat == "Doc Explainer") ...[
+_card(Icons.receipt_long_rounded, Colors.green, "Bill / invoice", "Amount, due date, hidden charges", () => openCategorySheet("Doc Explainer", "Paste bill details or upload a photo...")),
+_card(Icons.gavel_rounded, Colors.blue, "Agreement / contract", "Key points & risks before you sign", () => openCategorySheet("Doc Explainer", "Paste agreement text or upload a PDF...")),
+_card(Icons.local_hospital_rounded, Colors.pinkAccent, "Medical report", "What the numbers mean (not a diagnosis)", () => openCategorySheet("Doc Explainer", "Paste report text or upload a photo...")),
+_card(Icons.account_balance_rounded, Colors.purpleAccent, "Govt / bank letter", "What they want and by when", () => openCategorySheet("Doc Explainer", "Paste the letter or upload a photo...")),
+] else if (cat == "Study Buddy") ...[
+_card(Icons.menu_book_rounded, Colors.teal, "Explain a lesson", "Simple explanation + notes", () => openCategorySheet("Study Buddy", "Paste the lesson or upload a textbook photo...")),
+_card(Icons.calculate_rounded, Colors.lightBlue, "Solve a question", "Step by step answer", () => openCategorySheet("Study Buddy", "Type the question or upload a photo...")),
+_card(Icons.quiz_rounded, Colors.amber, "Make a quiz", "Practice questions with answers", () => openCategorySheet("Study Buddy", "Paste the topic or chapter text...")),
+] else ...[
+_card(Icons.flight_takeoff_rounded, Colors.purpleAccent, "Ticket / travel", "Rules, status, what to do", () => openCategorySheet("Ask Anything", "Paste PNR, ticket or travel details...")),
+_card(Icons.help_rounded, Colors.amber, "Anything else", "Get clear next steps", () => openCategorySheet("Ask Anything", "Paste or type anything confusing...")),
+],
 ]))));
+}
 Widget _sBtn(IconData ic, String lb, VoidCallback t, {bool act = false}) => Column(children: [
 InkWell(onTap: t, borderRadius: BorderRadius.circular(14), child: Container(width: 52, height: 52, decoration: BoxDecoration(color: act ? Colors.red.withOpacity(0.3) : const Color(0xFF1C2340), borderRadius: BorderRadius.circular(14)), child: Icon(ic, color: act ? Colors.red : Colors.white70))),
 const SizedBox(height: 4),

@@ -27,10 +27,20 @@ jobs:
           perms = """<uses-permission android:name="android.permission.INTERNET"/>
           <uses-permission android:name="android.permission.RECORD_AUDIO"/>
           <uses-permission android:name="android.permission.CAMERA"/>"""
-          s = s.replace("<application", perms + "\n    <application")
+          queries = """<queries>
+              <intent><action android:name="android.speech.RecognitionService"/></intent>
+              <intent><action android:name="android.intent.action.VIEW"/><data android:scheme="https"/></intent>
+          </queries>"""
+          s = s.replace("<application", perms + "\n    " + queries + "\n    <application", 1)
           s = s.replace("android:label=\"what_now_ai\"", "android:label=\"WHAT NOW AI\"")
           open(p, "w").write(s)
           '
+      - name: Use same signing key every build (Google Sign-In fix)
+        env:
+          KEYSTORE_B64: ${{ secrets.DEBUG_KEYSTORE_BASE64 }}
+        run: |
+          mkdir -p ~/.android
+          if [ -n "$KEYSTORE_B64" ]; then echo "$KEYSTORE_B64" | base64 -d > ~/.android/debug.keystore; fi
       - run: flutter pub get
       - run: dart run flutter_launcher_icons
       - run: flutter build apk --release --dart-define=GEMINI_API_KEY=${{ secrets.GEMINI_API_KEY }}

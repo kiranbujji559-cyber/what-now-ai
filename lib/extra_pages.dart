@@ -2,6 +2,8 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:share_plus/share_plus.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -12,6 +14,41 @@ String appLanguage = "English";
 Future<void> saveHist() async {
   final prefs = await SharedPreferences.getInstance();
   await prefs.setString('what_now_history', jsonEncode(appHistory));
+}
+
+String buildPrompt(String category, String input, bool hasLink) {
+  final lang = "Reply ONLY in $appLanguage language, in short simple sentences a 12-year-old understands. No markdown symbols.";
+  final link = hasLink ? "If a link is given, open it and check the website, the domain name and its age for scam signs. " : "";
+  switch (category) {
+    case "Scam Shield":
+      return "You are Scam Shield by WHAT NOW AI, a world-class fraud expert. $lang $link"
+          "Check the input (message, link, screenshot, call text, job/loan/UPI offer) for scams. Reply in exactly this format:\n"
+          "VERDICT: SAFE or CAUTION or HIGH RISK SCAM\n"
+          "RISK SCORE: 0-100\n"
+          "WHAT THIS IS: one or two lines\n"
+          "RED FLAGS: up to 5 short points (write None if safe)\n"
+          "WHAT TO DO NOW: 3 numbered steps\n"
+          "If it is a scam, add: Do not click, pay, share OTP or call back. In India report at 1930 or cybercrime.gov.in; elsewhere report to local cyber police.\n\nInput: $input";
+    case "Doc Explainer":
+      return "You are Doc Explainer by WHAT NOW AI. $lang "
+          "Explain this document (bill, agreement, letter, policy, report). Reply in this format:\n"
+          "WHAT THIS IS: one line\n"
+          "KEY POINTS: up to 6 short points\n"
+          "AMOUNTS & DATES: every money amount, due date, deadline\n"
+          "WATCH OUT: hidden charges, risky clauses, penalties (write None if nothing)\n"
+          "WHAT TO DO NOW: 3 numbered steps\n"
+          "For medical reports, explain what values mean but say to confirm with a doctor.\n\nInput: $input";
+    case "Study Buddy":
+      return "You are Study Buddy by WHAT NOW AI, a friendly expert teacher. $lang "
+          "Teach this lesson or solve this question. Reply in this format:\n"
+          "SIMPLE EXPLANATION: easy explanation with one real-life example\n"
+          "STEP BY STEP: if it is a problem, solve it step by step\n"
+          "QUICK NOTES: 5 short points to remember\n"
+          "QUIZ: 3 questions, then ANSWERS\n\nInput: $input";
+    default:
+      return "You are WHAT NOW AI. $lang $link"
+          "Reply in this format:\nWHAT THIS IS: one or two lines\nRISK CHECK: Safe / Caution / High Risk\nWHAT TO DO NOW: 3 numbered steps\n\nInput: $input";
+  }
 }
 
 class ResultPage extends StatefulWidget {
@@ -33,48 +70,81 @@ class _ResState extends State<ResultPage> {
     runAI();
   }
 
-  Future<http.Response> _callModel(String modelName, List<Map<String, dynamic>> parts) async {
-    final host = "generativelanguage" ".googleapis.com";
-    final path = "/v1beta/models/$modelName:generateContent";
+  Future<http.Response> _callModel(String modelName, List<Map<String, dynamic>> parts, {bool useUrlTool = false}) async {
+    final body = <String, dynamic>{"contents": [{"role": "user", "parts": parts}]};
+    if (useUrlTool) body["tools"] = [{"url_context": {}}];
     return await http
         .post(
-          Uri.https(host, path),
+          Uri.https("generativelanguage.googleapis.com", "/v1beta/models/$modelName:generateContent"),
           headers: {"Content-Type": "application/json", "x-goog-api-key": geminiApiKey},
-          body: jsonEncode({"contents": [{"parts": parts}]}),
+          body: jsonEncode(body),
         )
-        .timeout(const Duration(seconds: 25));
+        .timeout(const Duration(seconds: 60));
+  }
+
+  String _readText(Map<String, dynamic> d) {
+    final cands = d['candidates'] as List?;
+    if (cands == null || cands.isEmpty) {
+      final reason = d['promptFeedback']?['blockReason'];
+      return reason != null ? "Blocked by AI safety filter ($reason). Try different text." : "";
+    }
+    final parts = (cands[0]['content']?['parts'] as List?) ?? [];
+    return parts.map((p) => (p is Map && p['text'] != null) ? p['text'].toString() : '').join('\n').trim();
+  }
+
+  String _apiError(http.Response r) {
+    try {
+      final m = jsonDecode(r.body)['error']?['message'];
+      if (m != null) return "Error ${r.statusCode}: $m";
+    } catch (_) {}
+    return "Error ${r.statusCode}";
   }
 
   Future<void> runAI() async {
     if (geminiApiKey.isEmpty) {
-      setState(() { load = false; resText = "API Key Missing!"; });
+      setState(() { load = false; resText = "API Key Missing! Add GEMINI_API_KEY in GitHub > Settings > Secrets and variables > Actions, then rebuild."; });
       return;
     }
     try {
-      final prompt = "You are WHAT NOW AI (with Scam Shield). Reply in $appLanguage language. Category: ${widget.category}. Be concise, clear, and give:\n1. WHAT THIS IS\n2. RISK & SAFETY CHECK (Safe / Caution / High Risk Scam)\n3. WHAT TO DO NOW (1, 2, 3 Action Steps)\n\nInput: ${widget.input}";
-      List<Map<String, dynamic>> parts = [{"text": prompt}];
-      if (widget.file != null && widget.mimeType != null) {
+      String input = widget.input;
+      List<Map<String, dynamic>> extra = [];
+      if (widget.file != null) {
         final bytes = await widget.file!.readAsBytes();
-        if (bytes.lengthInBytes > 4 * 1024 * 1024) {
-          setState(() { load = false; resText = "File too large (>4MB). Please upload a smaller photo or PDF."; });
+        if (bytes.lengthInBytes > 15 * 1024 * 1024) {
+          setState(() { load = false; resText = "File too large (>15MB). Please upload a smaller photo or PDF."; });
           return;
         }
-        parts.add({"inline_data": {"mime_type": widget.mimeType, "data": base64Encode(bytes)}});
+        final mt = widget.mimeType ?? "image/jpeg";
+        if (mt == "text/plain") {
+          input = "$input\n\nFile content:\n${utf8.decode(bytes, allowMalformed: true)}";
+        } else {
+          extra.add({"inline_data": {"mime_type": mt, "data": base64Encode(bytes)}});
+        }
       }
+      final hasLink = RegExp(r'https?://\S+').hasMatch(input);
+      final prompt = buildPrompt(widget.category, input, hasLink);
+      final parts = <Map<String, dynamic>>[{"text": prompt}, ...extra];
 
       http.Response? r;
-      final models = ["gemini-2.5-flash", "gemini-3.8-flash"];
-      for (final m in models) {
+      String lastErr = "Timeout - check your internet";
+      for (final m in ["gemini-2.5-flash", "gemini-2.5-flash-lite", "gemini-2.0-flash"]) {
         try {
-          r = await _callModel(m, parts);
+          r = await _callModel(m, parts, useUrlTool: hasLink);
+          if (r.statusCode != 200 && hasLink) r = await _callModel(m, parts); // retry without link tool
           if (r.statusCode == 200) break;
-        } catch (_) {}
+          lastErr = _apiError(r);
+          if (r.statusCode == 400 || r.statusCode == 403) break; // bad key / bad request: other models won't help
+        } catch (e) { lastErr = "Network error: $e"; }
       }
 
       if (r != null && r.statusCode == 200) {
-        final d = jsonDecode(r.body);
-        final rawText = d['candidates']['content']['parts']['text'] as String;
-        final cleanText = rawText.replaceAll('### ', '').replaceAll('**', '');
+        final rawText = _readText(jsonDecode(r.body) as Map<String, dynamic>);
+        if (rawText.isEmpty) {
+          setState(() { load = false; resText = "No answer from AI. Please try again."; });
+          return;
+        }
+        final cleanText = rawText.replaceAll('### ', '').replaceAll('## ', '').replaceAll('**', '');
+        if (!mounted) return;
         setState(() { resText = cleanText; load = false; });
         appHistory.insert(0, {
           "title": widget.input.length > 40 ? "${widget.input.substring(0, 40)}..." : widget.input,
@@ -84,29 +154,71 @@ class _ResState extends State<ResultPage> {
         });
         await saveHist();
       } else {
-        setState(() { load = false; resText = "Server busy (${r?.statusCode ?? 'Timeout'}). Please tap Back and try again."; });
+        if (mounted) setState(() { load = false; resText = lastErr; });
       }
     } catch (e) {
-      setState(() { load = false; resText = "Error: $e"; });
+      if (mounted) setState(() { load = false; resText = "Error: $e"; });
     }
   }
 
+  Color? get verdictColor {
+    final t = resText.toUpperCase();
+    if (!t.contains("VERDICT")) return null;
+    if (t.contains("HIGH RISK")) return const Color(0xFFFF4D6D);
+    if (t.contains("CAUTION")) return const Color(0xFFFFC145);
+    if (t.contains("SAFE")) return const Color(0xFF3DDC97);
+    return null;
+  }
+
+  String get shareText => "${widget.category} result\n\n$resText\n\nChecked with WHAT NOW AI - send anything, get clear actions.";
+
   @override
   Widget build(BuildContext context) {
+    final vc = verdictColor;
+    final t = resText.toUpperCase();
+    final vLabel = t.contains("HIGH RISK") ? "HIGH RISK SCAM" : (t.contains("CAUTION") ? "CAUTION" : "LOOKS SAFE");
     return Scaffold(
       appBar: AppBar(backgroundColor: const Color(0xFF0A102E), title: Text(widget.category, style: const TextStyle(fontSize: 16))),
       backgroundColor: const Color(0xFF0A102E),
       body: Padding(
         padding: const EdgeInsets.all(16),
         child: load
-            ? const Center(child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [CircularProgressIndicator(color: Color(0xFF00D4FF)), SizedBox(height: 14), Text("Analyzing fast (3-5 sec)...", style: TextStyle(color: Colors.white70))]))
+            ? const Center(child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [CircularProgressIndicator(color: Color(0xFF00D4FF)), SizedBox(height: 14), Text("Analyzing...", style: TextStyle(color: Colors.white70))]))
             : SingleChildScrollView(
-                child: Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.all(18),
-                  decoration: BoxDecoration(color: const Color(0xFF1C2340), borderRadius: BorderRadius.circular(16)),
-                  child: SelectableText(resText, style: const TextStyle(fontSize: 15, height: 1.5)),
-                ),
+                child: Column(children: [
+                  if (vc != null)
+                    Container(
+                      width: double.infinity,
+                      margin: const EdgeInsets.only(bottom: 12),
+                      padding: const EdgeInsets.all(16),
+                      decoration: BoxDecoration(color: vc.withOpacity(0.18), border: Border.all(color: vc, width: 1.5), borderRadius: BorderRadius.circular(16)),
+                      child: Row(children: [
+                        Icon(t.contains("HIGH RISK") ? Icons.dangerous_rounded : (t.contains("CAUTION") ? Icons.warning_rounded : Icons.verified_rounded), color: vc, size: 34),
+                        const SizedBox(width: 12),
+                        Text(vLabel, style: TextStyle(color: vc, fontSize: 20, fontWeight: FontWeight.w900)),
+                      ]),
+                    ),
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(18),
+                    decoration: BoxDecoration(color: const Color(0xFF1C2340), borderRadius: BorderRadius.circular(16)),
+                    child: SelectableText(resText, style: const TextStyle(fontSize: 15, height: 1.5)),
+                  ),
+                  const SizedBox(height: 14),
+                  Row(children: [
+                    Expanded(child: OutlinedButton.icon(
+                      icon: const Icon(Icons.copy_rounded, size: 18), label: const Text("Copy"),
+                      onPressed: () {
+                        Clipboard.setData(ClipboardData(text: shareText));
+                        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text("Copied!"), duration: Duration(seconds: 1)));
+                      })),
+                    const SizedBox(width: 10),
+                    Expanded(child: ElevatedButton.icon(
+                      style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF25D366), foregroundColor: Colors.black),
+                      icon: const Icon(Icons.share_rounded, size: 18), label: const Text("Share & warn", style: TextStyle(fontWeight: FontWeight.bold)),
+                      onPressed: () => Share.share(shareText))),
+                  ]),
+                ]),
               ),
       ),
     );
