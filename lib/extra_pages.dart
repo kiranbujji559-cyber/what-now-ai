@@ -126,16 +126,18 @@ class _ResState extends State<ResultPage> {
       final parts = <Map<String, dynamic>>[{"text": prompt}, ...extra];
 
       http.Response? r;
-      String lastErr = "Timeout - check your internet";
-      for (final m in ["gemini-2.5-flash", "gemini-2.5-flash-lite", "gemini-2.0-flash"]) {
+      String? firstErr;
+      // Newest free models first; old ones get shut down by Google over time.
+      for (final m in ["gemini-flash-latest", "gemini-3.8-flash", "gemini-3.5-flash-lite", "gemini-helium", "gemini-flash-lite-latest"]) {
         try {
           r = await _callModel(m, parts, useUrlTool: hasLink);
           if (r.statusCode != 200 && hasLink) r = await _callModel(m, parts); // retry without link tool
           if (r.statusCode == 200) break;
-          lastErr = _apiError(r);
-          if (r.statusCode == 400 || r.statusCode == 403) break; // bad key / bad request: other models won't help
-        } catch (e) { lastErr = "Network error: $e"; }
+          if (r.statusCode != 404) firstErr ??= _apiError(r); // keep the real error, skip "model not found"
+          if (r.statusCode == 400 || r.statusCode == 403) break; // bad key: other models won't help
+        } catch (e) { firstErr ??= "Network error. Check your internet and try again."; }
       }
+      final lastErr = firstErr ?? (r != null ? _apiError(r) : "No response. Check your internet.");
 
       if (r != null && r.statusCode == 200) {
         final rawText = _readText(jsonDecode(r.body) as Map<String, dynamic>);
