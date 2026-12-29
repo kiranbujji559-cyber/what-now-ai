@@ -9,46 +9,159 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 const String geminiApiKey = String.fromEnvironment('GEMINI_API_KEY');
 List<Map<String, String>> appHistory = [];
-String appLanguage = "English";
+String appLanguage = "Auto";
+final ValueNotifier<double> textScale = ValueNotifier<double>(1.0);
+
+const List<String> languageOptions = [
+  "Auto", "English", "Telugu", "Telugu (English letters)", "Hindi", "Tamil",
+  "Kannada", "Malayalam", "Marathi", "Bengali", "Gujarati", "Urdu",
+];
 
 Future<void> saveHist() async {
   final prefs = await SharedPreferences.getInstance();
   await prefs.setString('what_now_history', jsonEncode(appHistory));
 }
 
+String langRule() {
+  const keep = "Keep the section headings in English capitals exactly as given; write everything else in the reply language.";
+  if (appLanguage == "Auto" || appLanguage.isEmpty) {
+    return "LANGUAGE: Reply in the SAME language and script the user writes in. "
+        "If the user writes Telugu (or Hindi, Tamil...) using English letters, like 'idhi safe aa', reply in that language using English letters. "
+        "If they write in Telugu script, reply in Telugu script. If there is only a file or image and no text, reply in English. $keep";
+  }
+  if (appLanguage == "Telugu (English letters)") {
+    return "LANGUAGE: Reply in Telugu written in English letters (like 'idhi safe kaadu, link click cheyyakandi'). $keep";
+  }
+  return "LANGUAGE: Reply only in $appLanguage. $keep";
+}
+
+const String qualityRule = "STYLE: Professional, clear and simple. Short sentences. Plain text only: no markdown, no ** or #. "
+    "Be accurate. If you are not sure, say so clearly. Never invent facts, numbers, phone numbers, laws or websites. "
+    "For money, legal or health matters, tell the user to confirm with an official source or a professional before acting.";
+
+const String howRule = "HOW TO DO IT must give exact, practical steps (which app, which button, which number or website), not general advice.";
+
 String buildPrompt(String category, String input, bool hasLink) {
-  final lang = "Reply ONLY in $appLanguage language, in short simple sentences a 12-year-old understands. No markdown symbols.";
-  final link = hasLink ? "If a link is given, open it and check the website, the domain name and its age for scam signs. " : "";
+  final lang = langRule();
+  final link = hasLink ? "A link is given: open it and check the website, domain name and its age for scam signs. " : "";
   switch (category) {
     case "Scam Shield":
-      return "You are Scam Shield by WHAT NOW AI, a world-class fraud expert. $lang $link"
-          "Check the input (message, link, screenshot, call text, job/loan/UPI offer) for scams. Reply in exactly this format:\n"
+      return "You are Scam Shield by WHAT NOW AI, an expert in fraud and cyber safety. $lang $qualityRule $link"
+          "Check the input (message, link, screenshot, call text, job/loan/UPI offer, app) for scams. Reply in exactly this format:\n"
           "VERDICT: SAFE or CAUTION or HIGH RISK SCAM\n"
           "RISK SCORE: 0-100\n"
           "WHAT THIS IS: one or two lines\n"
-          "RED FLAGS: up to 5 short points (write None if safe)\n"
+          "WHY: up to 5 short points (red flags, or safe signs if it is safe)\n"
           "WHAT TO DO NOW: 3 numbered steps\n"
-          "If it is a scam, add: Do not click, pay, share OTP or call back. In India report at 1930 or cybercrime.gov.in; elsewhere report to local cyber police.\n\nInput: $input";
+          "HOW TO DO IT: exact steps for each action above\n"
+          "IF YOU ALREADY PAID OR SHARED DETAILS: 2-3 urgent steps (skip this section if SAFE)\n"
+          "$howRule If it is a scam, include: do not click, pay, share OTP or call back; in India call 1930 or report at cybercrime.gov.in, and call your bank to block the card or UPI.\n\nInput: $input";
     case "Doc Explainer":
-      return "You are Doc Explainer by WHAT NOW AI. $lang "
-          "Explain this document (bill, agreement, letter, policy, report). Reply in this format:\n"
+      return "You are Doc Explainer by WHAT NOW AI, an expert at reading bills, agreements, letters, policies and reports. $lang $qualityRule "
+          "Explain this document. Reply in exactly this format:\n"
           "WHAT THIS IS: one line\n"
+          "VERDICT: SAFE or CAUTION or HIGH RISK (is it safe to sign, pay or accept?)\n"
           "KEY POINTS: up to 6 short points\n"
-          "AMOUNTS & DATES: every money amount, due date, deadline\n"
+          "AMOUNTS & DATES: every money amount, due date and deadline (write None if none)\n"
           "WATCH OUT: hidden charges, risky clauses, penalties (write None if nothing)\n"
           "WHAT TO DO NOW: 3 numbered steps\n"
-          "For medical reports, explain what values mean but say to confirm with a doctor.\n\nInput: $input";
+          "HOW TO DO IT: exact steps for each action above\n"
+          "$howRule For medical reports, explain what the values mean but say clearly to confirm with a doctor.\n\nInput: $input";
     case "Study Buddy":
-      return "You are Study Buddy by WHAT NOW AI, a friendly expert teacher. $lang "
-          "Teach this lesson or solve this question. Reply in this format:\n"
+      return "You are Study Buddy by WHAT NOW AI, a friendly expert teacher. $lang $qualityRule "
+          "Teach this lesson or solve this question. Reply in exactly this format:\n"
           "SIMPLE EXPLANATION: easy explanation with one real-life example\n"
-          "STEP BY STEP: if it is a problem, solve it step by step\n"
+          "STEP BY STEP: if it is a problem, solve it step by step and give the final answer\n"
           "QUICK NOTES: 5 short points to remember\n"
-          "QUIZ: 3 questions, then ANSWERS\n\nInput: $input";
+          "QUIZ: 3 questions, then ANSWERS\n"
+          "NEXT STEP: what to study or practise next\n\nInput: $input";
     default:
-      return "You are WHAT NOW AI. $lang $link"
-          "Reply in this format:\nWHAT THIS IS: one or two lines\nRISK CHECK: Safe / Caution / High Risk\nWHAT TO DO NOW: 3 numbered steps\n\nInput: $input";
+      return "You are WHAT NOW AI. $lang $qualityRule $link"
+          "Reply in this format:\nWHAT THIS IS: one or two lines\nVERDICT: SAFE or CAUTION or HIGH RISK\nWHAT TO DO NOW: 3 numbered steps\nHOW TO DO IT: exact steps\n\nInput: $input";
   }
+}
+
+const String chatSystem = "You are WHAT NOW AI, a smart, friendly and professional AI assistant, like ChatGPT or Gemini. "
+    "You help with anything: general questions, advice, study, money, jobs, documents, agreements, scams, history, technology, health information and everyday problems. "
+    "Talk naturally, like a real chat, and remember earlier messages in this conversation. "
+    "For greetings or casual chat, reply briefly and naturally. "
+    "When the user has a problem, a decision, or something that could be risky, answer in this order: "
+    "first the direct answer in 1-3 lines; then 'Safe / Caution / Risk:' with one reason when safety matters; "
+    "then 'What to do:' as numbered steps; then 'How to do it:' with exact practical steps (which app, button, number or website). "
+    "For scams in India mention 1930 and cybercrime.gov.in. ";
+
+String chatSystemPrompt() => "$chatSystem ${langRule()} $qualityRule";
+
+const List<String> geminiModels = ["gemini-flash-latest", "gemini-3.8-flash", "gemini-3.5-flash-lite", "gemini-helium", "gemini-flash-lite-latest"];
+
+class AiReply {
+  final bool ok;
+  final String text;
+  AiReply(this.ok, this.text);
+}
+
+String _apiErr(http.Response r) {
+  try {
+    final m = jsonDecode(r.body)['error']?['message'];
+    if (m != null) return "Error ${r.statusCode}: $m";
+  } catch (_) {}
+  return "Error ${r.statusCode}";
+}
+
+String _readAiText(Map<String, dynamic> d) {
+  final cands = d['candidates'] as List?;
+  if (cands == null || cands.isEmpty) {
+    final reason = d['promptFeedback']?['blockReason'];
+    return reason != null ? "Blocked by AI safety filter ($reason). Try different text." : "";
+  }
+  final parts = (cands[0]['content']?['parts'] as List?) ?? [];
+  return parts.map((p) => (p is Map && p['text'] != null) ? p['text'].toString() : '').join('\n').trim();
+}
+
+String cleanAi(String t) => t.replaceAll('### ', '').replaceAll('## ', '').replaceAll('# ', '').replaceAll('**', '').replaceAll('__', '');
+
+/// One call to Gemini with model fallback. contents = [{role, parts}].
+Future<AiReply> askGemini(List<Map<String, dynamic>> contents, {String? system, bool useUrlTool = false}) async {
+  if (geminiApiKey.isEmpty) {
+    return AiReply(false, "API Key Missing! Add GEMINI_API_KEY in GitHub > Settings > Secrets and variables > Actions, then rebuild.");
+  }
+  Future<http.Response> call(String model, bool tool) {
+    final body = <String, dynamic>{"contents": contents};
+    if (system != null) body["system_instruction"] = {"parts": [{"text": system}]};
+    if (tool) body["tools"] = [{"url_context": {}}];
+    return http
+        .post(Uri.https("generativelanguage.googleapis.com", "/v1beta/models/$model:generateContent"),
+            headers: {"Content-Type": "application/json", "x-goog-api-key": geminiApiKey}, body: jsonEncode(body))
+        .timeout(const Duration(seconds: 60));
+  }
+
+  String? firstErr;
+  for (final m in geminiModels) {
+    try {
+      var r = await call(m, useUrlTool);
+      if (r.statusCode != 200 && useUrlTool) r = await call(m, false);
+      if (r.statusCode == 200) {
+        final t = cleanAi(_readAiText(jsonDecode(r.body) as Map<String, dynamic>));
+        if (t.isEmpty) return AiReply(false, "No answer from AI. Please try again.");
+        return AiReply(true, t);
+      }
+      if (r.statusCode != 404) firstErr ??= _apiErr(r);
+      if (r.statusCode == 400 || r.statusCode == 403) break;
+    } catch (_) {
+      firstErr ??= "Network error. Check your internet and try again.";
+    }
+  }
+  return AiReply(false, firstErr ?? "No response. Check your internet.");
+}
+
+/// Turns a picked file into Gemini parts. Returns null text + parts, or an error string.
+Future<(String extraText, List<Map<String, dynamic>> parts, String? error)> fileToParts(File? f, String? mime) async {
+  if (f == null) return ("", <Map<String, dynamic>>[], null);
+  final bytes = await f.readAsBytes();
+  if (bytes.lengthInBytes > 15 * 1024 * 1024) return ("", <Map<String, dynamic>>[], "File too large (>15MB). Please upload a smaller photo or PDF.");
+  final mt = mime ?? "image/jpeg";
+  if (mt == "text/plain") return ("\n\nFile content:\n${utf8.decode(bytes, allowMalformed: true)}", <Map<String, dynamic>>[], null);
+  return ("", [{"inline_data": {"mime_type": mt, "data": base64Encode(bytes)}}], null);
 }
 
 class ResultPage extends StatefulWidget {
@@ -70,102 +183,38 @@ class _ResState extends State<ResultPage> {
     runAI();
   }
 
-  Future<http.Response> _callModel(String modelName, List<Map<String, dynamic>> parts, {bool useUrlTool = false}) async {
-    final body = <String, dynamic>{"contents": [{"role": "user", "parts": parts}]};
-    if (useUrlTool) body["tools"] = [{"url_context": {}}];
-    return await http
-        .post(
-          Uri.https("generativelanguage.googleapis.com", "/v1beta/models/$modelName:generateContent"),
-          headers: {"Content-Type": "application/json", "x-goog-api-key": geminiApiKey},
-          body: jsonEncode(body),
-        )
-        .timeout(const Duration(seconds: 60));
-  }
-
-  String _readText(Map<String, dynamic> d) {
-    final cands = d['candidates'] as List?;
-    if (cands == null || cands.isEmpty) {
-      final reason = d['promptFeedback']?['blockReason'];
-      return reason != null ? "Blocked by AI safety filter ($reason). Try different text." : "";
-    }
-    final parts = (cands[0]['content']?['parts'] as List?) ?? [];
-    return parts.map((p) => (p is Map && p['text'] != null) ? p['text'].toString() : '').join('\n').trim();
-  }
-
-  String _apiError(http.Response r) {
-    try {
-      final m = jsonDecode(r.body)['error']?['message'];
-      if (m != null) return "Error ${r.statusCode}: $m";
-    } catch (_) {}
-    return "Error ${r.statusCode}";
-  }
-
   Future<void> runAI() async {
-    if (geminiApiKey.isEmpty) {
-      setState(() { load = false; resText = "API Key Missing! Add GEMINI_API_KEY in GitHub > Settings > Secrets and variables > Actions, then rebuild."; });
-      return;
-    }
     try {
-      String input = widget.input;
-      List<Map<String, dynamic>> extra = [];
-      if (widget.file != null) {
-        final bytes = await widget.file!.readAsBytes();
-        if (bytes.lengthInBytes > 15 * 1024 * 1024) {
-          setState(() { load = false; resText = "File too large (>15MB). Please upload a smaller photo or PDF."; });
-          return;
-        }
-        final mt = widget.mimeType ?? "image/jpeg";
-        if (mt == "text/plain") {
-          input = "$input\n\nFile content:\n${utf8.decode(bytes, allowMalformed: true)}";
-        } else {
-          extra.add({"inline_data": {"mime_type": mt, "data": base64Encode(bytes)}});
-        }
-      }
+      final (extraText, extra, err) = await fileToParts(widget.file, widget.mimeType);
+      if (err != null) { setState(() { load = false; resText = err; }); return; }
+      final input = widget.input + extraText;
       final hasLink = RegExp(r'https?://\S+').hasMatch(input);
       final prompt = buildPrompt(widget.category, input, hasLink);
-      final parts = <Map<String, dynamic>>[{"text": prompt}, ...extra];
-
-      http.Response? r;
-      String? firstErr;
-      // Newest free models first; old ones get shut down by Google over time.
-      for (final m in ["gemini-flash-latest", "gemini-3.8-flash", "gemini-3.5-flash-lite", "gemini-helium", "gemini-flash-lite-latest"]) {
-        try {
-          r = await _callModel(m, parts, useUrlTool: hasLink);
-          if (r.statusCode != 200 && hasLink) r = await _callModel(m, parts); // retry without link tool
-          if (r.statusCode == 200) break;
-          if (r.statusCode != 404) firstErr ??= _apiError(r); // keep the real error, skip "model not found"
-          if (r.statusCode == 400 || r.statusCode == 403) break; // bad key: other models won't help
-        } catch (e) { firstErr ??= "Network error. Check your internet and try again."; }
-      }
-      final lastErr = firstErr ?? (r != null ? _apiError(r) : "No response. Check your internet.");
-
-      if (r != null && r.statusCode == 200) {
-        final rawText = _readText(jsonDecode(r.body) as Map<String, dynamic>);
-        if (rawText.isEmpty) {
-          setState(() { load = false; resText = "No answer from AI. Please try again."; });
-          return;
-        }
-        final cleanText = rawText.replaceAll('### ', '').replaceAll('## ', '').replaceAll('**', '');
-        if (!mounted) return;
-        setState(() { resText = cleanText; load = false; });
+      final res = await askGemini([{"role": "user", "parts": [{"text": prompt}, ...extra]}], useUrlTool: hasLink);
+      if (!mounted) return;
+      setState(() { resText = res.text; load = false; });
+      if (res.ok) {
         appHistory.insert(0, {
           "title": widget.input.length > 40 ? "${widget.input.substring(0, 40)}..." : widget.input,
           "type": widget.category,
           "time": DateTime.now().toString().substring(0, 16),
-          "content": cleanText,
+          "content": res.text,
         });
         await saveHist();
-      } else {
-        if (mounted) setState(() { load = false; resText = lastErr; });
       }
     } catch (e) {
       if (mounted) setState(() { load = false; resText = "Error: $e"; });
     }
   }
 
+  String get verdictLine {
+    final m = RegExp(r'VERDICT\s*:\s*(.*)', caseSensitive: false).firstMatch(resText);
+    return m == null ? "" : m.group(1)!.toUpperCase();
+  }
+
   Color? get verdictColor {
-    final t = resText.toUpperCase();
-    if (!t.contains("VERDICT")) return null;
+    final t = verdictLine;
+    if (t.isEmpty) return null;
     if (t.contains("HIGH RISK")) return const Color(0xFFFF4D6D);
     if (t.contains("CAUTION")) return const Color(0xFFFFC145);
     if (t.contains("SAFE")) return const Color(0xFF3DDC97);
@@ -177,8 +226,8 @@ class _ResState extends State<ResultPage> {
   @override
   Widget build(BuildContext context) {
     final vc = verdictColor;
-    final t = resText.toUpperCase();
-    final vLabel = t.contains("HIGH RISK") ? "HIGH RISK SCAM" : (t.contains("CAUTION") ? "CAUTION" : "LOOKS SAFE");
+    final t = verdictLine;
+    final vLabel = t.contains("HIGH RISK") ? (widget.category == "Scam Shield" ? "HIGH RISK SCAM" : "HIGH RISK") : (t.contains("CAUTION") ? "CAUTION" : "LOOKS SAFE");
     return Scaffold(
       appBar: AppBar(backgroundColor: const Color(0xFF0A102E), title: Text(widget.category, style: const TextStyle(fontSize: 16))),
       backgroundColor: const Color(0xFF0A102E),

@@ -12,6 +12,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 import 'extra_pages.dart';
 import 'settings_page.dart';
+import 'chat_page.dart';
 
 bool firebaseReady = false;
 
@@ -21,18 +22,24 @@ void main() async {
   final prefs = await SharedPreferences.getInstance();
   final raw = prefs.getString('what_now_history');
   if (raw != null) appHistory = (jsonDecode(raw) as List).map((e) => Map<String, String>.from(e)).toList();
-  appLanguage = prefs.getString('app_lang') ?? "English";
+  final savedLang = prefs.getString('app_lang_v2');
+  appLanguage = (savedLang != null && languageOptions.contains(savedLang)) ? savedLang : "Auto";
+  textScale.value = prefs.getDouble('text_scale') ?? 1.0;
   runApp(const WhatNowAI());
 }
 
 class WhatNowAI extends StatelessWidget {
   const WhatNowAI({super.key});
   @override
-  Widget build(BuildContext context) => MaterialApp(
-    debugShowCheckedModeBanner: false,
-    title: 'WHAT NOW AI',
-    theme: ThemeData.dark(useMaterial3: true).copyWith(scaffoldBackgroundColor: const Color(0xFF0A102E)),
-    home: const SplashScreen(),
+  Widget build(BuildContext context) => ValueListenableBuilder<double>(
+    valueListenable: textScale,
+    builder: (_, scale, __) => MaterialApp(
+      debugShowCheckedModeBanner: false,
+      title: 'WHAT NOW AI',
+      theme: ThemeData.dark(useMaterial3: true).copyWith(scaffoldBackgroundColor: const Color(0xFF0A102E)),
+      builder: (c, child) => MediaQuery(data: MediaQuery.of(c).copyWith(textScaler: TextScaler.linear(scale)), child: child!),
+      home: const SplashScreen(),
+    ),
   );
 }
 
@@ -281,27 +288,38 @@ const Spacer(),
 ElevatedButton(style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF1EC8FF), foregroundColor: Colors.black), onPressed: () {
 if (sheetCtrl.text.trim().isEmpty) return;
 Navigator.pop(ctx);
-Navigator.push(context, MaterialPageRoute(builder: (_) => ResultPage(input: sheetCtrl.text.trim(), category: title, file: file, mimeType: mime)));
+openResult(sheetCtrl.text.trim(), title, file, mime, fileName);
 }, child: const Text("Analyze Now", style: TextStyle(fontWeight: FontWeight.bold)))
 ])
 ]),
 ),
 );
 }
+void openResult(String input, String category, File? f, String? m, String? fn) {
+if (category == "Ask Anything") {
+Navigator.push(context, MaterialPageRoute(builder: (_) => ChatPage(initialText: input, initialFile: f, initialMime: m, initialFileName: fn)));
+} else {
+Navigator.push(context, MaterialPageRoute(builder: (_) => ResultPage(input: input.isEmpty ? "Analyze this file: $fn" : input, category: category, file: f, mimeType: m)));
+}
+}
 void whatNow() {
+if (cat == "Ask Anything" && ctrl.text.trim().isEmpty && file == null) {
+Navigator.push(context, MaterialPageRoute(builder: (_) => const ChatPage()));
+return;
+}
 if (ctrl.text.trim().isEmpty && file == null) {
 ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text("Paste text, speak, or attach a photo/file first!")));
 return;
 }
 final f = file, m = mime, fn = fileName;
-Navigator.push(context, MaterialPageRoute(builder: (_) => ResultPage(input: ctrl.text.trim().isEmpty ? "Analyze this file: $fn" : ctrl.text.trim(), category: cat!, file: f, mimeType: m)));
-setState(() { file = null; fileName = null; mime = null; });
+openResult(ctrl.text.trim(), cat!, f, m, fn);
+setState(() { file = null; fileName = null; mime = null; if (cat == "Ask Anything") ctrl.clear(); });
 }
 static const modes = [
   {"name": "Scam Shield", "icon": Icons.shield_rounded, "color": Color(0xFFFF4D6D), "head": "Is this a scam?", "sub": "Check any SMS, WhatsApp, call, email, link, UPI or job offer in seconds."},
   {"name": "Doc Explainer", "icon": Icons.description_rounded, "color": Color(0xFF4DA3FF), "head": "Don't understand a document?", "sub": "Bill, agreement, govt letter, medical report, policy: get it in simple words."},
   {"name": "Study Buddy", "icon": Icons.school_rounded, "color": Color(0xFF3DDC97), "head": "Stuck on a lesson?", "sub": "Snap a textbook page or question: get explanation, notes and a quiz."},
-  {"name": "Ask Anything", "icon": Icons.auto_awesome, "color": Color(0xFFFFC145), "head": "Anything confusing?", "sub": "Send a message, screenshot, document, link or photo. Get clear actions."},
+  {"name": "Ask Anything", "icon": Icons.auto_awesome, "color": Color(0xFFFFC145), "head": "Ask me anything", "sub": "Full chat in your language: any question, photo, document or link. Get a clear answer and what to do."},
 ];
 Map<String, Object> get curMode => modes.firstWhere((m) => m["name"] == cat, orElse: () => modes[0]);
 
@@ -355,7 +373,7 @@ _sBtn(Icons.link_rounded, "Link", doPaste),
 _sBtn(listening ? Icons.mic : Icons.mic_none_rounded, listening ? "Stop" : "Voice", toggleVoice, act: listening),
 ]),
 const SizedBox(height: 12),
-SizedBox(width: double.infinity, height: 50, child: ElevatedButton.icon(style: ElevatedButton.styleFrom(backgroundColor: col, foregroundColor: Colors.black, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(25))), icon: Icon(m["icon"] as IconData, size: 20), label: Text(cat == "Scam Shield" ? "CHECK NOW" : (cat == "Doc Explainer" ? "EXPLAIN" : (cat == "Study Buddy" ? "TEACH ME" : "WHAT NOW")), style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15)), onPressed: whatNow)),
+SizedBox(width: double.infinity, height: 50, child: ElevatedButton.icon(style: ElevatedButton.styleFrom(backgroundColor: col, foregroundColor: Colors.black, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(25))), icon: Icon(m["icon"] as IconData, size: 20), label: Text(cat == "Scam Shield" ? "CHECK NOW" : (cat == "Doc Explainer" ? "EXPLAIN" : (cat == "Study Buddy" ? "TEACH ME" : "START CHAT")), style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15)), onPressed: whatNow)),
 const SizedBox(height: 16),
 const Text("Quick checks", style: TextStyle(fontWeight: FontWeight.bold, color: Colors.white70)),
 const SizedBox(height: 8),
@@ -375,7 +393,7 @@ _card(Icons.calculate_rounded, Colors.lightBlue, "Solve a question", "Step by st
 _card(Icons.quiz_rounded, Colors.amber, "Make a quiz", "Practice questions with answers", () => openCategorySheet("Study Buddy", "Paste the topic or chapter text...")),
 ] else ...[
 _card(Icons.flight_takeoff_rounded, Colors.purpleAccent, "Ticket / travel", "Rules, status, what to do", () => openCategorySheet("Ask Anything", "Paste PNR, ticket or travel details...")),
-_card(Icons.help_rounded, Colors.amber, "Anything else", "Get clear next steps", () => openCategorySheet("Ask Anything", "Paste or type anything confusing...")),
+_card(Icons.chat_rounded, Colors.amber, "Open full chat", "Talk like ChatGPT, any topic, any language", () => Navigator.push(context, MaterialPageRoute(builder: (_) => const ChatPage()))),
 ],
 ]))));
 }
