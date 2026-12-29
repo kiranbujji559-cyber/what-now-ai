@@ -12,6 +12,8 @@ import 'extra_pages.dart';
 import 'settings_page.dart';
 import 'chat_page.dart';
 import 'voice.dart';
+import 'dart:async';
+import 'package:receive_sharing_intent/receive_sharing_intent.dart';
 
 bool firebaseReady = false;
 
@@ -173,6 +175,34 @@ class MainScaffold extends StatefulWidget {
 }
 class _MainState extends State<MainScaffold> {
   int idx = 0;
+  StreamSubscription? _shareSub;
+
+  @override
+  void initState() {
+    super.initState();
+    try {
+      _shareSub = ReceiveSharingIntent.instance.getMediaStream().listen(_handleShare, onError: (_) {});
+      ReceiveSharingIntent.instance.getInitialMedia().then((f) { _handleShare(f); ReceiveSharingIntent.instance.reset(); });
+    } catch (_) {}
+  }
+
+  @override
+  void dispose() { _shareSub?.cancel(); super.dispose(); }
+
+  /// Something shared from WhatsApp / SMS / Gallery -> instant Scam Shield check.
+  void _handleShare(List<SharedMediaFile> files) {
+    if (files.isEmpty || !mounted) return;
+    final f = files.first;
+    if (f.type == SharedMediaType.text || f.type == SharedMediaType.url) {
+      Navigator.push(context, MaterialPageRoute(builder: (_) => ResultPage(input: f.path, category: "Scam Shield")));
+    } else {
+      final isPdf = f.path.toLowerCase().endsWith(".pdf");
+      Navigator.push(context, MaterialPageRoute(builder: (_) => ResultPage(
+        input: isPdf ? "Explain this document" : "Check this screenshot for scams",
+        category: isPdf ? "Doc Explainer" : "Scam Shield",
+        file: File(f.path), mimeType: isPdf ? "application/pdf" : "image/jpeg")));
+    }
+  }
   @override
   Widget build(BuildContext context) => Scaffold(
     backgroundColor: const Color(0xFF0A102E),

@@ -8,6 +8,7 @@ import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'result_view.dart';
 import 'chat_page.dart';
+import 'package:flutter_tts/flutter_tts.dart';
 
 const String geminiApiKey = String.fromEnvironment('GEMINI_API_KEY');
 List<Map<String, String>> appHistory = [];
@@ -215,12 +216,37 @@ class _ResState extends State<ResultPage> {
     return m == null ? "" : m.group(1)!.toUpperCase();
   }
 
+  final FlutterTts tts = FlutterTts();
+  bool speaking = false;
+
+  Future<void> toggleSpeak() async {
+    if (speaking) { await tts.stop(); setState(() => speaking = false); return; }
+    final lang = detectLang(resText);
+    final code = lang == "te" ? "te-IN" : (lang == "hi" ? "hi-IN" : "en-IN");
+    try {
+      await tts.setLanguage(code);
+      await tts.setSpeechRate(0.45);
+      tts.setCompletionHandler(() { if (mounted) setState(() => speaking = false); });
+      setState(() => speaking = true);
+      await tts.speak(localizedPlain(resText));
+    } catch (_) {
+      if (mounted) {
+        setState(() => speaking = false);
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text("Read aloud isn't available. Install Google Text-to-Speech.")));
+      }
+    }
+  }
+
+  @override
+  void dispose() { tts.stop(); super.dispose(); }
+
   String get shareText => "${widget.category}\n\n${localizedPlain(resText)}\n\nChecked with WHAT NOW AI";
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(backgroundColor: const Color(0xFF0A102E), title: Text(widget.category, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700))),
+      appBar: AppBar(backgroundColor: const Color(0xFF0A102E), title: Text(widget.category, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
+        actions: [if (!load) IconButton(tooltip: "Read aloud", icon: Icon(speaking ? Icons.stop_circle_rounded : Icons.volume_up_rounded, color: const Color(0xFF00D4FF)), onPressed: toggleSpeak)]),
       backgroundColor: const Color(0xFF0A102E),
       body: load
           ? const Center(child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [

@@ -33,6 +33,11 @@ jobs:
           </queries>"""
           s = s.replace("<application", perms + "\n    " + queries + "\n    <application", 1)
           s = s.replace("android:label=\"what_now_ai\"", "android:label=\"WHAT NOW AI\"")
+          share = """<intent-filter><action android:name="android.intent.action.SEND"/><category android:name="android.intent.category.DEFAULT"/><data android:mimeType="text/*"/></intent-filter>
+                <intent-filter><action android:name="android.intent.action.SEND"/><category android:name="android.intent.category.DEFAULT"/><data android:mimeType="image/*"/></intent-filter>
+                <intent-filter><action android:name="android.intent.action.SEND"/><category android:name="android.intent.category.DEFAULT"/><data android:mimeType="application/pdf"/></intent-filter>
+            </activity>"""
+          s = s.replace("</activity>", share, 1)
           open(p, "w").write(s)
           '
       - name: Use same signing key every build (Google Sign-In fix)
