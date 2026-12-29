@@ -1,12 +1,12 @@
+import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:share_plus/share_plus.dart';
-import 'package:speech_to_text/speech_to_text.dart' as stt;
-import 'package:permission_handler/permission_handler.dart';
 import 'extra_pages.dart';
+import 'voice.dart';
 
 class ChatMsg {
   final bool user;
@@ -22,7 +22,9 @@ class ChatPage extends StatefulWidget {
   final File? initialFile;
   final String? initialMime;
   final String? initialFileName;
-  const ChatPage({this.initialText, this.initialFile, this.initialMime, this.initialFileName, super.key});
+  final Map<String, String>? restoreEntry; // reopen a saved chat from History
+  final String? contextTitle, contextAnswer; // follow-up on a result
+  const ChatPage({this.initialText, this.initialFile, this.initialMime, this.initialFileName, this.restoreEntry, this.contextTitle, this.contextAnswer, super.key});
   @override
   State<ChatPage> createState() => _ChatState();
 }
@@ -31,7 +33,6 @@ class _ChatState extends State<ChatPage> {
   final List<ChatMsg> msgs = [];
   final ctrl = TextEditingController();
   final scroll = ScrollController();
-  final stt.SpeechToText speech = stt.SpeechToText();
   bool thinking = false, listening = false;
   File? file;
   String? fileName, mime;
@@ -40,6 +41,22 @@ class _ChatState extends State<ChatPage> {
   @override
   void initState() {
     super.initState();
+    final r = widget.restoreEntry;
+    if (r != null) {
+      histEntry = r;
+      try {
+        final list = jsonDecode(r["msgs"] ?? "[]") as List;
+        for (final m in list) {
+          msgs.add(ChatMsg(m["u"] == true, m["t"].toString(), fileName: m["f"]?.toString()));
+        }
+      } catch (_) {}
+      if (msgs.isEmpty) { msgs.add(ChatMsg(true, r["title"] ?? "Earlier chat")); msgs.add(ChatMsg(false, r["content"] ?? "")); }
+      WidgetsBinding.instance.addPostFrameCallback((_) => toBottom());
+    }
+    if (widget.contextAnswer != null) {
+      msgs.add(ChatMsg(true, "Check this: ${widget.contextTitle ?? ""}"));
+      msgs.add(ChatMsg(false, widget.contextAnswer!));
+    }
     if ((widget.initialText ?? "").trim().isNotEmpty || widget.initialFile != null) {
       file = widget.initialFile;
       mime = widget.initialMime;
@@ -105,6 +122,7 @@ class _ChatState extends State<ChatPage> {
     entry["type"] = "Chat";
     entry["time"] = DateTime.now().toString().substring(0, 16);
     entry["content"] = transcript;
+    entry["msgs"] = jsonEncode(msgs.map((m) => {"u": m.user, "t": m.text, if (m.fileName != null) "f": m.fileName}).toList());
     appHistory.remove(entry);
     appHistory.insert(0, entry);
     histEntry = entry;
@@ -146,31 +164,17 @@ class _ChatState extends State<ChatPage> {
   Future<void> voice() async {
     if (listening) {
       setState(() => listening = false);
-      speech.stop();
-      return;
-    }
-    final status = await Permission.microphone.request();
-    if (!status.isGranted) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text("Please allow Microphone permission in phone Settings")));
-      return;
-    }
-    final ok = await speech.initialize(onError: (_) { if (mounted) setState(() => listening = false); });
-    if (!ok) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text("Voice typing is not available on this phone")));
+      await Voice.stop();
       return;
     }
     setState(() => listening = true);
-    speech.listen(
-      listenFor: const Duration(seconds: 30),
-      pauseFor: const Duration(seconds: 3),
-      onResult: (v) {
-        setState(() => ctrl.text = v.recognizedWords);
-        if (v.finalResult) {
-          setState(() => listening = false);
-          if (v.recognizedWords.trim().isNotEmpty) send();
-        }
-      },
+    final ok = await Voice.start(
+      context: context,
+      onText: (t) { if (mounted) setState(() => ctrl.text = t); },
+      onFinal: (_) { if (mounted) send(); },
+      onStop: () { if (mounted) setState(() => listening = false); },
     );
+    if (!ok && mounted) setState(() => listening = false);
   }
 
   void newChat() => setState(() { msgs.clear(); histEntry = null; ctrl.clear(); file = null; fileName = null; mime = null; });
@@ -204,10 +208,10 @@ class _ChatState extends State<ChatPage> {
                     itemCount: msgs.length + (thinking ? 1 : 0),
                     itemBuilder: (c, i) {
                       if (i == msgs.length) {
-                        return const Align(alignment: Alignment.centerLeft, child: Padding(padding: EdgeInsets.all(10), child: Text("Thinking...", style: TextStyle(color: Colors.white54))));
+                        return const Align(alignment: Alignment.centerLeft, child: Padding(padding: EdgeInsets.all(10), child: Text("WHAT NOW AI is thinking...", style: TextStyle(color: Colors.white54))));
                       }
                       final m = msgs[i];
-                      return Align(
+                      final bubble = Align(
                         alignment: m.user ? Alignment.centerRight : Alignment.centerLeft,
                         child: GestureDetector(
                           onLongPress: () {
@@ -219,8 +223,10 @@ class _ChatState extends State<ChatPage> {
                             padding: const EdgeInsets.all(12),
                             constraints: BoxConstraints(maxWidth: MediaQuery.of(context).size.width * 0.85),
                             decoration: BoxDecoration(
-                              color: m.user ? const Color(0xFF1EC8FF).withOpacity(0.22) : const Color(0xFF1C2340),
-                              borderRadius: BorderRadius.circular(16),
+                              gradient: m.user ? const LinearGradient(colors: [Color(0xFF1E88E5), Color(0xFF00B4D8)]) : null,
+                              color: m.user ? null : const Color(0xFF161D3A),
+                              border: m.user ? null : Border.all(color: Colors.white.withOpacity(0.06)),
+                              borderRadius: BorderRadius.only(topLeft: const Radius.circular(18), topRight: const Radius.circular(18), bottomLeft: Radius.circular(m.user ? 18 : 4), bottomRight: Radius.circular(m.user ? 4 : 18)),
                             ),
                             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                               if (m.fileName != null)
@@ -229,11 +235,16 @@ class _ChatState extends State<ChatPage> {
                                   const SizedBox(width: 4),
                                   Flexible(child: Text(m.fileName!, style: const TextStyle(fontSize: 12, color: Colors.white70), overflow: TextOverflow.ellipsis)),
                                 ])),
-                              SelectableText(m.text, style: const TextStyle(fontSize: 15, height: 1.45)),
+                              SelectableText(m.text, style: const TextStyle(fontSize: 15, height: 1.5)),
                             ]),
                           ),
                         ),
                       );
+                      if (m.user) return bubble;
+                      return Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        Padding(padding: const EdgeInsets.only(right: 8, top: 4), child: ClipRRect(borderRadius: BorderRadius.circular(8), child: Image.asset('assets/icon.png', width: 26, height: 26))),
+                        Expanded(child: bubble),
+                      ]);
                     },
                   ),
           ),

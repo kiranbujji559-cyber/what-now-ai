@@ -4,8 +4,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:file_picker/file_picker.dart';
-import 'package:speech_to_text/speech_to_text.dart' as stt;
-import 'package:permission_handler/permission_handler.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_auth/firebase_auth.dart';
@@ -13,6 +11,7 @@ import 'package:google_sign_in/google_sign_in.dart';
 import 'extra_pages.dart';
 import 'settings_page.dart';
 import 'chat_page.dart';
+import 'voice.dart';
 
 bool firebaseReady = false;
 
@@ -93,7 +92,11 @@ class _LoginState extends State<LoginScreen> {
       }
       if (mounted) Navigator.pushReplacement(context, MaterialPageRoute(builder: (_) => MainScaffold(userName: gUser.displayName ?? "Google User")));
     } catch (e) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text("Google Sign-In: $e")));
+      final msg = e.toString();
+      final friendly = msg.contains("10:") || msg.contains("DEVELOPER_ERROR")
+          ? "Google sign-in setup isn't finished yet (app fingerprint not added in Firebase). Use Email or Guest for now."
+          : (msg.contains("7:") || msg.contains("network") ? "No internet. Check your connection and try again." : "Google sign-in failed. Please try again.");
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(friendly), duration: const Duration(seconds: 5)));
     }
     if (mounted) setState(() => loading = false);
   }
@@ -193,7 +196,6 @@ class _HomeState extends State<HomePage> {
   File? file;
   String? fileName, mime, cat = "Scam Shield";
   bool listening = false;
-  final stt.SpeechToText speech = stt.SpeechToText();
 
   Future<void> doPaste() async {
     final d = await Clipboard.getData('text/plain');
@@ -228,37 +230,20 @@ class _HomeState extends State<HomePage> {
   }
 
   Future<void> toggleVoice() async {
-    if (!listening) {
-      var status = await Permission.microphone.request();
-      if (!status.isGranted) {
-        if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text("Please allow Microphone permission in Settings")));
-        return;
-      }
-      bool ok = await speech.initialize(onError: (e) {
-        setState(() => listening = false);
-        if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text("Voice error: ${e.errorMsg}")));
-      });
-      if (ok) {
-        setState(() => listening = true);
-        speech.listen(
-          listenFor: const Duration(seconds: 30),
-          pauseFor: const Duration(seconds: 3),
-          onResult: (v) {
-            setState(() => ctrl.text = v.recognizedWords);
-            if (v.finalResult) {
-              setState(() => listening = false);
-              if (v.recognizedWords.trim().isNotEmpty) whatNow();
-            }
-          },
-        );
-      } else {
-        if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text("Speech recognition not available on this device")));
-      }
-    } else {
-setState(() => listening = false);
-speech.stop();
-}
-}
+    if (listening) {
+      setState(() => listening = false);
+      await Voice.stop();
+      return;
+    }
+    setState(() => listening = true);
+    final ok = await Voice.start(
+      context: context,
+      onText: (t) { if (mounted) setState(() => ctrl.text = t); },
+      onFinal: (_) { if (mounted) whatNow(); },
+      onStop: () { if (mounted) setState(() => listening = false); },
+    );
+    if (!ok && mounted) setState(() => listening = false);
+  }
 void openCategorySheet(String title, String hint) {
 final sheetCtrl = TextEditingController(text: ctrl.text);
 showModalBottomSheet(

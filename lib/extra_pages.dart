@@ -6,6 +6,8 @@ import 'package:flutter/services.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
+import 'result_view.dart';
+import 'chat_page.dart';
 
 const String geminiApiKey = String.fromEnvironment('GEMINI_API_KEY');
 List<Map<String, String>> appHistory = [];
@@ -88,6 +90,7 @@ const String chatSystem = "You are WHAT NOW AI, a smart, friendly and profession
     "When the user has a problem, a decision, or something that could be risky, answer in this order: "
     "first the direct answer in 1-3 lines; then 'Safe / Caution / Risk:' with one reason when safety matters; "
     "then 'What to do:' as numbered steps; then 'How to do it:' with exact practical steps (which app, button, number or website). "
+    "IMPORTANT: write these headings in the reply language too. Telugu script: 'సురక్షితమా?', 'ఇప్పుడు ఏం చేయాలి', 'ఎలా చేయాలి'. Telugu in English letters: 'Safe aa?', 'Ippudu em cheyyali', 'Ela cheyyali'. Hindi: 'सुरक्षित है?', 'अब क्या करें', 'कैसे करें'. "
     "For scams in India mention 1930 and cybercrime.gov.in. ";
 
 String chatSystemPrompt() => "$chatSystem ${langRule()} $qualityRule";
@@ -212,66 +215,44 @@ class _ResState extends State<ResultPage> {
     return m == null ? "" : m.group(1)!.toUpperCase();
   }
 
-  Color? get verdictColor {
-    final t = verdictLine;
-    if (t.isEmpty) return null;
-    if (t.contains("HIGH RISK")) return const Color(0xFFFF4D6D);
-    if (t.contains("CAUTION")) return const Color(0xFFFFC145);
-    if (t.contains("SAFE")) return const Color(0xFF3DDC97);
-    return null;
-  }
-
-  String get shareText => "${widget.category} result\n\n$resText\n\nChecked with WHAT NOW AI - send anything, get clear actions.";
+  String get shareText => "${widget.category}\n\n${localizedPlain(resText)}\n\nChecked with WHAT NOW AI";
 
   @override
   Widget build(BuildContext context) {
-    final vc = verdictColor;
-    final t = verdictLine;
-    final vLabel = t.contains("HIGH RISK") ? (widget.category == "Scam Shield" ? "HIGH RISK SCAM" : "HIGH RISK") : (t.contains("CAUTION") ? "CAUTION" : "LOOKS SAFE");
     return Scaffold(
-      appBar: AppBar(backgroundColor: const Color(0xFF0A102E), title: Text(widget.category, style: const TextStyle(fontSize: 16))),
+      appBar: AppBar(backgroundColor: const Color(0xFF0A102E), title: Text(widget.category, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700))),
       backgroundColor: const Color(0xFF0A102E),
-      body: Padding(
-        padding: const EdgeInsets.all(16),
-        child: load
-            ? const Center(child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [CircularProgressIndicator(color: Color(0xFF00D4FF)), SizedBox(height: 14), Text("Analyzing...", style: TextStyle(color: Colors.white70))]))
-            : SingleChildScrollView(
-                child: Column(children: [
-                  if (vc != null)
-                    Container(
-                      width: double.infinity,
-                      margin: const EdgeInsets.only(bottom: 12),
-                      padding: const EdgeInsets.all(16),
-                      decoration: BoxDecoration(color: vc.withOpacity(0.18), border: Border.all(color: vc, width: 1.5), borderRadius: BorderRadius.circular(16)),
-                      child: Row(children: [
-                        Icon(t.contains("HIGH RISK") ? Icons.dangerous_rounded : (t.contains("CAUTION") ? Icons.warning_rounded : Icons.verified_rounded), color: vc, size: 34),
-                        const SizedBox(width: 12),
-                        Text(vLabel, style: TextStyle(color: vc, fontSize: 20, fontWeight: FontWeight.w900)),
-                      ]),
-                    ),
-                  Container(
-                    width: double.infinity,
-                    padding: const EdgeInsets.all(18),
-                    decoration: BoxDecoration(color: const Color(0xFF1C2340), borderRadius: BorderRadius.circular(16)),
-                    child: SelectableText(resText, style: const TextStyle(fontSize: 15, height: 1.5)),
-                  ),
-                  const SizedBox(height: 14),
-                  Row(children: [
-                    Expanded(child: OutlinedButton.icon(
-                      icon: const Icon(Icons.copy_rounded, size: 18), label: const Text("Copy"),
-                      onPressed: () {
-                        Clipboard.setData(ClipboardData(text: shareText));
-                        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text("Copied!"), duration: Duration(seconds: 1)));
-                      })),
-                    const SizedBox(width: 10),
-                    Expanded(child: ElevatedButton.icon(
-                      style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF25D366), foregroundColor: Colors.black),
-                      icon: const Icon(Icons.share_rounded, size: 18), label: const Text("Share & warn", style: TextStyle(fontWeight: FontWeight.bold)),
-                      onPressed: () => Share.share(shareText))),
-                  ]),
-                ]),
+      body: load
+          ? const Center(child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+              CircularProgressIndicator(color: Color(0xFF00D4FF)),
+              SizedBox(height: 16),
+              Text("Analyzing carefully...", style: TextStyle(color: Colors.white70)),
+            ]))
+          : ListView(padding: const EdgeInsets.fromLTRB(16, 8, 16, 24), children: [
+              ResultBody(text: resText, category: widget.category),
+              const SizedBox(height: 6),
+              Row(children: [
+                Expanded(child: OutlinedButton.icon(
+                  style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(48), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14))),
+                  icon: const Icon(Icons.copy_rounded, size: 18), label: const Text("Copy"),
+                  onPressed: () {
+                    Clipboard.setData(ClipboardData(text: shareText));
+                    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text("Copied"), duration: Duration(seconds: 1)));
+                  })),
+                const SizedBox(width: 10),
+                Expanded(child: ElevatedButton.icon(
+                  style: ElevatedButton.styleFrom(minimumSize: const Size.fromHeight(48), backgroundColor: const Color(0xFF25D366), foregroundColor: Colors.black, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14))),
+                  icon: const Icon(Icons.share_rounded, size: 18), label: const Text("Share", style: TextStyle(fontWeight: FontWeight.bold)),
+                  onPressed: () => Share.share(shareText))),
+              ]),
+              const SizedBox(height: 10),
+              ElevatedButton.icon(
+                style: ElevatedButton.styleFrom(minimumSize: const Size.fromHeight(50), backgroundColor: const Color(0xFF1EC8FF), foregroundColor: Colors.black, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14))),
+                icon: const Icon(Icons.forum_rounded),
+                label: const Text("Ask a follow-up question", style: TextStyle(fontWeight: FontWeight.bold)),
+                onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => ChatPage(contextTitle: widget.input, contextAnswer: resText))),
               ),
-      ),
+            ]),
     );
   }
 }
@@ -284,6 +265,7 @@ class HistoryPage extends StatefulWidget {
 
 class _HistState extends State<HistoryPage> {
   String s = "";
+  IconData _typeIcon(String t) => t == "Scam Shield" ? Icons.shield_rounded : (t == "Doc Explainer" ? Icons.description_rounded : (t == "Study Buddy" ? Icons.school_rounded : Icons.forum_rounded));
   @override
   Widget build(BuildContext context) {
     final list = appHistory.where((e) => s.isEmpty || e["title"]!.toLowerCase().contains(s.toLowerCase())).toList();
@@ -318,11 +300,30 @@ class _HistState extends State<HistoryPage> {
                         child: ListTile(
                           title: Text(list[i]["title"]!, maxLines: 1, overflow: TextOverflow.ellipsis),
                           subtitle: Text("${list[i]["type"]} • ${list[i]["time"]}", style: const TextStyle(color: Colors.white54, fontSize: 12)),
-                          onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => Scaffold(
-                            backgroundColor: const Color(0xFF0A102E),
-                            appBar: AppBar(backgroundColor: const Color(0xFF0A102E), title: Text(list[i]["type"]!)),
-                            body: SingleChildScrollView(padding: const EdgeInsets.all(16), child: SelectableText(list[i]["content"]!, style: const TextStyle(fontSize: 15, height: 1.5))),
-                          ))),
+                          leading: Icon(_typeIcon(list[i]["type"]!), color: const Color(0xFF00D4FF)),
+                          onTap: () async {
+                            final e = list[i];
+                            if (e["type"] == "Chat") {
+                              await Navigator.push(context, MaterialPageRoute(builder: (_) => ChatPage(restoreEntry: e)));
+                            } else {
+                              await Navigator.push(context, MaterialPageRoute(builder: (_) => Scaffold(
+                                backgroundColor: const Color(0xFF0A102E),
+                                appBar: AppBar(backgroundColor: const Color(0xFF0A102E), title: Text(e["type"]!), actions: [
+                                  IconButton(icon: const Icon(Icons.share_rounded), onPressed: () => Share.share("${e["type"]}\n\n${localizedPlain(e["content"]!)}\n\nChecked with WHAT NOW AI")),
+                                ]),
+                                body: ListView(padding: const EdgeInsets.all(16), children: [
+                                  ResultBody(text: e["content"]!, category: e["type"]!),
+                                  ElevatedButton.icon(
+                                    style: ElevatedButton.styleFrom(minimumSize: const Size.fromHeight(50), backgroundColor: const Color(0xFF1EC8FF), foregroundColor: Colors.black),
+                                    icon: const Icon(Icons.forum_rounded),
+                                    label: const Text("Ask a follow-up question", style: TextStyle(fontWeight: FontWeight.bold)),
+                                    onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => ChatPage(contextTitle: e["title"], contextAnswer: e["content"]))),
+                                  ),
+                                ]),
+                              )));
+                            }
+                            if (mounted) setState(() {});
+                          },
                         ),
                       ),
                     ),
