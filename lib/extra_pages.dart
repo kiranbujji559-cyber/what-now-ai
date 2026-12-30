@@ -8,6 +8,7 @@ import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'result_view.dart';
 import 'chat_page.dart';
+import 'action_card.dart';
 import 'package:flutter_tts/flutter_tts.dart';
 
 const String geminiApiKey = String.fromEnvironment('GEMINI_API_KEY');
@@ -49,16 +50,14 @@ String buildPrompt(String category, String input, bool hasLink) {
   final link = hasLink ? "A link is given: open it and check the website, domain name and its age for scam signs. " : "";
   switch (category) {
     case "Scam Shield":
-      return "You are Scam Shield by WHAT NOW AI, an expert in fraud and cyber safety. $lang $qualityRule $link"
-          "Check the input (message, link, screenshot, call text, job/loan/UPI offer, app) for scams. Reply in exactly this format:\n"
-          "VERDICT: SAFE or CAUTION or HIGH RISK SCAM\n"
-          "RISK SCORE: 0-100\n"
-          "WHAT THIS IS: one or two lines\n"
-          "WHY: up to 5 short points (red flags, or safe signs if it is safe)\n"
-          "WHAT TO DO NOW: 3 numbered steps\n"
-          "HOW TO DO IT: exact steps for each action above\n"
-          "IF YOU ALREADY PAID OR SHARED DETAILS: 2-3 urgent steps (skip this section if SAFE)\n"
-          "$howRule If it is a scam, include: do not click, pay, share OTP or call back; in India call 1930 or report at cybercrime.gov.in, and call your bank to block the card or UPI.\n\nInput: $input";
+      return "You are Scam Shield by WHAT NOW AI, an expert in fraud and cyber safety in India. $lang $qualityRule $link"
+          "Check the input (message, link, screenshot, call text, job/loan/UPI offer, app) for scams. Reply in exactly this format and nothing else:\n"
+          "RISK: DANGER or SUSPICIOUS or NO WARNING SIGNS FOUND\n"
+          "REASON: exactly 2 short lines with the main reason\n"
+          "NEXT STEPS: exactly 3 numbered short steps to do now (exact app, button, number or website)\n"
+          "RULES: Never say 100% safe, guaranteed, or definitely safe. If you see no red flags, use NO WARNING SIGNS FOUND and still remind them to stay careful. "
+          "If you are unsure, use SUSPICIOUS. If it looks like a scam, the steps must include: do not click, pay, share OTP or call back; if money is lost call 1930 and report at cybercrime.gov.in. "
+          "Do not invent any phone number or website except 1930 and cybercrime.gov.in.\n\nInput: $input";
     case "Doc Explainer":
       return "You are Doc Explainer by WHAT NOW AI, an expert at reading bills, agreements, letters, policies and reports. $lang $qualityRule "
           "Explain this document. Reply in exactly this format:\n"
@@ -179,7 +178,9 @@ class ResultPage extends StatefulWidget {
 
 class _ResState extends State<ResultPage> {
   bool load = true;
+  bool resOk = false;
   String resText = "";
+  bool get isScam => widget.category == "Scam Shield";
 
   @override
   void initState() {
@@ -190,13 +191,13 @@ class _ResState extends State<ResultPage> {
   Future<void> runAI() async {
     try {
       final (extraText, extra, err) = await fileToParts(widget.file, widget.mimeType);
-      if (err != null) { setState(() { load = false; resText = err; }); return; }
+      if (err != null) { setState(() { load = false; resOk = false; resText = err; }); return; }
       final input = widget.input + extraText;
       final hasLink = RegExp(r'https?://\S+').hasMatch(input);
       final prompt = buildPrompt(widget.category, input, hasLink);
       final res = await askGemini([{"role": "user", "parts": [{"text": prompt}, ...extra]}], useUrlTool: hasLink);
       if (!mounted) return;
-      setState(() { resText = res.text; load = false; });
+      setState(() { resText = res.text; resOk = res.ok; load = false; });
       if (res.ok) {
         appHistory.insert(0, {
           "title": widget.input.length > 40 ? "${widget.input.substring(0, 40)}..." : widget.input,
@@ -207,7 +208,7 @@ class _ResState extends State<ResultPage> {
         await saveHist();
       }
     } catch (e) {
-      if (mounted) setState(() { load = false; resText = "Error: $e"; });
+      if (mounted) setState(() { load = false; resOk = false; resText = "Error: $e"; });
     }
   }
 
@@ -228,7 +229,7 @@ class _ResState extends State<ResultPage> {
       await tts.setSpeechRate(0.45);
       tts.setCompletionHandler(() { if (mounted) setState(() => speaking = false); });
       setState(() => speaking = true);
-      await tts.speak(localizedPlain(resText));
+      await tts.speak(isScam ? ScamView.from(resText, resOk).plain() : localizedPlain(resText));
     } catch (_) {
       if (mounted) {
         setState(() => speaking = false);
@@ -240,7 +241,7 @@ class _ResState extends State<ResultPage> {
   @override
   void dispose() { tts.stop(); super.dispose(); }
 
-  String get shareText => "${widget.category}\n\n${localizedPlain(resText)}\n\nChecked with WHAT NOW AI";
+  String get shareText => "${widget.category}\n\n${isScam ? ScamView.from(resText, resOk).plain() : localizedPlain(resText)}\n\nChecked with WHAT NOW AI";
 
   @override
   Widget build(BuildContext context) {
@@ -255,9 +256,12 @@ class _ResState extends State<ResultPage> {
               Text("Analyzing carefully...", style: TextStyle(color: Colors.white70)),
             ]))
           : ListView(padding: const EdgeInsets.fromLTRB(16, 8, 16, 24), children: [
-              ResultBody(text: resText, category: widget.category),
+              if (isScam)
+                ActionCard(text: resText, input: widget.input, ok: resOk, onRetry: () { setState(() => load = true); runAI(); })
+              else
+                ResultBody(text: resText, category: widget.category),
               const SizedBox(height: 6),
-              Row(children: [
+              if (!isScam) Row(children: [
                 Expanded(child: OutlinedButton.icon(
                   style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(48), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14))),
                   icon: const Icon(Icons.copy_rounded, size: 18), label: const Text("Copy"),
@@ -272,7 +276,7 @@ class _ResState extends State<ResultPage> {
                   onPressed: () => Share.share(shareText))),
               ]),
               const SizedBox(height: 10),
-              ElevatedButton.icon(
+              if (resOk) ElevatedButton.icon(
                 style: ElevatedButton.styleFrom(minimumSize: const Size.fromHeight(50), backgroundColor: const Color(0xFF1EC8FF), foregroundColor: Colors.black, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14))),
                 icon: const Icon(Icons.forum_rounded),
                 label: const Text("Ask a follow-up question", style: TextStyle(fontWeight: FontWeight.bold)),

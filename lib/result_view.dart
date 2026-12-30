@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'extra_pages.dart';
+import 'action_card.dart';
 
 /// Which language to show headings in: en, te (Telugu script), tel (Telugu in English letters), hi.
 String detectLang(String text) {
@@ -137,6 +138,7 @@ class ResultBody extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (category == "Scam Shield") return ActionCard(text: text, input: "", ok: true);
     final lang = detectLang(text);
     final secs = parseSections(text);
     final verdict = secs.where((s) => s.key == "VERDICT" || s.key == "RISK CHECK").map((s) => s.body).firstOrNull ?? "";

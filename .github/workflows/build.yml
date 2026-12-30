@@ -30,6 +30,7 @@ jobs:
           queries = """<queries>
               <intent><action android:name="android.speech.RecognitionService"/></intent>
               <intent><action android:name="android.intent.action.VIEW"/><data android:scheme="https"/></intent>
+              <intent><action android:name="android.intent.action.VIEW"/><data android:scheme="tel"/></intent>
           </queries>"""
           s = s.replace("<application", perms + "\n    " + queries + "\n    <application", 1)
           s = s.replace("android:label=\"what_now_ai\"", "android:label=\"WHAT NOW AI\"")
@@ -40,6 +41,8 @@ jobs:
           s = s.replace("</activity>", share, 1)
           open(p, "w").write(s)
           '
+      - name: Newer Kotlin for plugins
+        run: python3 tools/fix_kotlin.py
       - name: Use same signing key every build (Google Sign-In fix)
         run: |
           mkdir -p ~/.android

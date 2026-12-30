@@ -19,7 +19,8 @@ dependencies:
   firebase_auth: ^4.20.0
   google_sign_in: ^6.2.1
   share_plus: ^9.0.0
-  flutter_tts: ^4.0.2
+  flutter_tts: 3.8.5
+  url_launcher: ^6.2.6
   receive_sharing_intent: ^1.8.0
 
 dev_dependencies:
