@@ -1,0 +1,20 @@
+name = "what-now-ai-proxy"
+main = "worker.js"
+compatibility_date = "2025-01-01"
+workers_dev = true
+
+[vars]
+DAILY_LIMIT = "800"
+
+# Per-IP: max 10 checks per minute
+[[ratelimits]]
+name = "PER_IP"
+namespace_id = "1001"
+  [ratelimits.simple]
+  limit = 10
+  period = 60
+
+# KV_ID is filled in by the deploy workflow
+[[kv_namespaces]]
+binding = "USAGE"
+id = "KV_ID"

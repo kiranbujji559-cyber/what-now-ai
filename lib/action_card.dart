@@ -22,6 +22,7 @@ const Map<String, Map<String, String>> _t = {
   "draft": {"en": "Make complaint draft", "te": "కంప్లయింట్ డ్రాఫ్ట్", "tel": "Complaint draft", "hi": "शिकायत ड्राफ्ट"},
   "share": {"en": "Share warning", "te": "హెచ్చరిక షేర్ చేయండి", "tel": "Warning share cheyyandi", "hi": "चेतावनी शेयर करें"},
   "retry": {"en": "Check again", "te": "మళ్ళీ చెక్ చేయండి", "tel": "Malli check cheyyandi", "hi": "फिर से जांचें"},
+  "follow": {"en": "Ask a follow-up question", "te": "ఇంకో ప్రశ్న అడగండి", "tel": "Inko question adagandi", "hi": "और सवाल पूछें"},
   "copy": {"en": "Copy", "te": "కాపీ", "tel": "Copy", "hi": "कॉपी"},
   "portal": {"en": "Open cybercrime.gov.in", "te": "cybercrime.gov.in తెరవండి", "tel": "cybercrime.gov.in open", "hi": "cybercrime.gov.in खोलें"},
   "draftNote": {
@@ -58,21 +59,46 @@ Risk parseRisk(String t) {
 String _noGuarantee(String s) => s.replaceAll(
     RegExp(r'(100\s*%|completely|totally|definitely|guaranteed)\s*(safe|secure)', caseSensitive: false), "no warning signs found");
 
+final List<String> _headsSorted = [..._heads]..sort((a, b) => b.length.compareTo(a.length));
+
+/// Returns (heading, rest of line) when a line is a section heading. Tolerates "**NEXT STEPS (do now):**", "3. NEXT STEPS -" etc.
+(String, String)? headOf(String line) {
+  final clean = line.replaceAll('*', '').replaceFirst(RegExp(r'^[^A-Za-z]+'), '');
+  final u = clean.toUpperCase();
+  for (final h in _headsSorted) {
+    if (!u.startsWith(h)) continue;
+    final after = clean.substring(h.length).trimLeft();
+    if (after.isEmpty) return (h, "");
+    if (after.startsWith(':') || after.startsWith('-') || after.startsWith('(')) {
+      final i = after.indexOf(':');
+      return (h, i >= 0 ? after.substring(i + 1).trim() : "");
+    }
+  }
+  return null;
+}
+
 List<String> section(String t, List<String> names) {
   final out = <String>[];
   var on = false;
   for (final raw in t.split('\n')) {
     final line = raw.trim();
-    final m = RegExp(r'^([A-Za-z &/]{2,45})\s*:\s*(.*)$').firstMatch(line);
-    if (m != null && _heads.contains(m.group(1)!.trim().toUpperCase())) {
-      on = names.contains(m.group(1)!.trim().toUpperCase());
-      final rest = m.group(2)!.trim();
-      if (on && rest.isNotEmpty) out.add(rest);
+    final h = headOf(line);
+    if (h != null) {
+      on = names.contains(h.$1);
+      if (on && h.$2.isNotEmpty) out.add(h.$2);
       continue;
     }
     if (on && line.isNotEmpty) out.add(line.replaceFirst(RegExp(r'^(\d+[.)]|[-•*])\s*'), ''));
   }
   return out.map(_noGuarantee).where((s) => s.isNotEmpty).toList();
+}
+
+/// Language of the AI's own words (not the app setting), so labels match the text.
+String contentLang(String text) {
+  if (RegExp(r'[\u0C00-\u0C7F]').hasMatch(text)) return "te";
+  if (RegExp(r'[\u0900-\u097F]').hasMatch(text)) return "hi";
+  final hits = RegExp(r'\b(cheyyandi|cheyandi|cheyyakandi|cheyyali|meeru|mee|idhi|idi|undi|ledu|ledhu|kaadu|kadu|ela|enti|kosam|chesi|vachina|chudandi|ivvandi|vaddu|ani|lo|ki|dabbu|ledha|leda)\b', caseSensitive: false).allMatches(text).length;
+  return hits >= 3 ? "tel" : "en";
 }
 
 String riskKey(Risk r) => r == Risk.danger ? "danger" : (r == Risk.suspicious ? "suspicious" : (r == Risk.noSigns ? "noSigns" : "unknown"));
@@ -98,12 +124,14 @@ class ScamView {
   ScamView(this.risk, this.reason, this.steps, this.lang);
 
   factory ScamView.from(String text, bool ok, {String langHint = ""}) {
-    final lang = langHint.isNotEmpty ? langHint : detectLang(text);
     final risk = ok ? parseRisk(text) : Risk.unknown;
     var reason = ok ? section(text, ["REASON", "WHAT THIS IS", "WHY"]) : <String>[];
     var steps = ok ? section(text, ["NEXT STEPS", "WHAT TO DO NOW"]) : <String>[];
     if (risk == Risk.unknown) steps = <String>[];
-    if (steps.length < 3) steps = _defaultSteps[lang] ?? _defaultSteps["en"]!;
+    final body = [...reason, ...steps].join(" ");
+    final lang = langHint.isNotEmpty ? langHint : (body.trim().isEmpty ? detectLang(text) : contentLang(body));
+    final defs = _defaultSteps[lang] ?? _defaultSteps["en"]!;
+    if (steps.length < 3) steps = [...steps, ...defs.skip(steps.length)];
     if (reason.length > 2) reason = reason.sublist(0, 2);
     return ScamView(risk, reason, steps.take(3).toList(), lang);
   }
@@ -143,6 +171,7 @@ String warningText(ScamView v, String input) {
 
 /// Complaint draft: only the user's own message plus blanks. Nothing invented.
 String complaintDraft(String input) {
+  input = input.trim().replaceAll(RegExp(r'^["“”]+|["“”]+$'), '');
   final msg = input.trim().isEmpty ? "(screenshot attached)" : (input.trim().length > 600 ? "${input.trim().substring(0, 600)}..." : input.trim());
   return """To: National Cyber Crime Reporting Portal (cybercrime.gov.in) / Helpline 1930
 

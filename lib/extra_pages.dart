@@ -53,8 +53,8 @@ String buildPrompt(String category, String input, bool hasLink) {
       return "You are Scam Shield by WHAT NOW AI, an expert in fraud and cyber safety in India. $lang $qualityRule $link"
           "Check the input (message, link, screenshot, call text, job/loan/UPI offer, app) for scams. Reply in exactly this format and nothing else:\n"
           "RISK: DANGER or SUSPICIOUS or NO WARNING SIGNS FOUND\n"
-          "REASON: exactly 2 short lines with the main reason\n"
-          "NEXT STEPS: exactly 3 numbered short steps to do now (exact app, button, number or website)\n"
+          "REASON: exactly 2 short lines with the main reason, written in the reply language\n"
+          "NEXT STEPS: exactly 3 numbered short steps to do now (exact app, button, number or website), written in the reply language\n"
           "RULES: Never say 100% safe, guaranteed, or definitely safe. If you see no red flags, use NO WARNING SIGNS FOUND and still remind them to stay careful. "
           "If you are unsure, use SUSPICIOUS. If it looks like a scam, the steps must include: do not click, pay, share OTP or call back; if money is lost call 1930 and report at cybercrime.gov.in. "
           "Do not invent any phone number or website except 1930 and cybercrime.gov.in.\n\nInput: $input";
@@ -279,7 +279,7 @@ class _ResState extends State<ResultPage> {
               if (resOk) ElevatedButton.icon(
                 style: ElevatedButton.styleFrom(minimumSize: const Size.fromHeight(50), backgroundColor: const Color(0xFF1EC8FF), foregroundColor: Colors.black, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14))),
                 icon: const Icon(Icons.forum_rounded),
-                label: const Text("Ask a follow-up question", style: TextStyle(fontWeight: FontWeight.bold)),
+                label: Text(tr("follow", isScam ? ScamView.from(resText, resOk).lang : contentLang(resText)), style: const TextStyle(fontWeight: FontWeight.bold)),
                 onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => ChatPage(contextTitle: widget.input, contextAnswer: resText))),
               ),
             ]),
@@ -343,10 +343,11 @@ class _HistState extends State<HistoryPage> {
                                 ]),
                                 body: ListView(padding: const EdgeInsets.all(16), children: [
                                   ResultBody(text: e["content"]!, category: e["type"]!),
+                                  const SizedBox(height: 12),
                                   ElevatedButton.icon(
                                     style: ElevatedButton.styleFrom(minimumSize: const Size.fromHeight(50), backgroundColor: const Color(0xFF1EC8FF), foregroundColor: Colors.black),
                                     icon: const Icon(Icons.forum_rounded),
-                                    label: const Text("Ask a follow-up question", style: TextStyle(fontWeight: FontWeight.bold)),
+                                    label: Text(tr("follow", isScam ? ScamView.from(resText, resOk).lang : contentLang(resText)), style: const TextStyle(fontWeight: FontWeight.bold)),
                                     onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => ChatPage(contextTitle: e["title"], contextAnswer: e["content"]))),
                                   ),
                                 ]),
