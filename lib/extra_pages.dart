@@ -58,7 +58,12 @@ String buildPrompt(String category, String input, bool hasLink) {
           "NEXT STEPS: exactly 3 numbered short steps to do now (exact app, button, number or website), written in the reply language\n"
           "RULES: Never say 100% safe, guaranteed, or definitely safe. If you see no red flags, use NO WARNING SIGNS FOUND and still remind them to stay careful. "
           "If you are unsure, use SUSPICIOUS. If it looks like a scam, the steps must include: do not click, pay, share OTP or call back; if money is lost call 1930 and report at cybercrime.gov.in. "
-          "Do not invent any phone number or website except 1930 and cybercrime.gov.in.\n\nInput: $input";
+          "Do not invent any phone number or website except 1930 and cybercrime.gov.in.\n"
+          "KNOWN SCAM PATTERNS (festival and New Year season, police warnings): treat these as DANGER and name the pattern in REASON: "
+          "1) a .apk file or 'install this app' sent on WhatsApp/SMS as a greeting, gift, wedding card, bill, challan or bank KYC; "
+          "2) a QR code to scan to 'receive' money, a gift or cashback (scanning a QR only sends money, never receives it); "
+          "3) party, event, hotel or pub tickets/bookings with big discounts paid by UPI to a person, or via links on Instagram/WhatsApp instead of the official site or app; "
+          "4) 'New Year gift', free recharge, free data, lucky draw or coupon links asking to share or fill details.\n\nInput: $input";
     case "Doc Explainer":
       return "You are Doc Explainer by WHAT NOW AI, an expert at reading bills, agreements, letters, policies and reports. $lang $qualityRule "
           "Explain this document. Reply in exactly this format:\n"
