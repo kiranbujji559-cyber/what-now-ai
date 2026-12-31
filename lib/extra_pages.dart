@@ -11,7 +11,8 @@ import 'chat_page.dart';
 import 'action_card.dart';
 import 'package:flutter_tts/flutter_tts.dart';
 
-const String geminiApiKey = String.fromEnvironment('GEMINI_API_KEY');
+// AI calls go through our Cloudflare proxy. The Gemini key lives only on the server, never in the app.
+const String proxyHost = 'what-now-ai-proxy.kiranapps.workers.dev';
 List<Map<String, String>> appHistory = [];
 String appLanguage = "Auto";
 final ValueNotifier<double> textScale = ValueNotifier<double>(1.0);
@@ -125,16 +126,13 @@ String cleanAi(String t) => t.replaceAll('### ', '').replaceAll('## ', '').repla
 
 /// One call to Gemini with model fallback. contents = [{role, parts}].
 Future<AiReply> askGemini(List<Map<String, dynamic>> contents, {String? system, bool useUrlTool = false}) async {
-  if (geminiApiKey.isEmpty) {
-    return AiReply(false, "API Key Missing! Add GEMINI_API_KEY in GitHub > Settings > Secrets and variables > Actions, then rebuild.");
-  }
   Future<http.Response> call(String model, bool tool) {
     final body = <String, dynamic>{"contents": contents};
     if (system != null) body["system_instruction"] = {"parts": [{"text": system}]};
     if (tool) body["tools"] = [{"url_context": {}}];
     return http
-        .post(Uri.https("generativelanguage.googleapis.com", "/v1beta/models/$model:generateContent"),
-            headers: {"Content-Type": "application/json", "x-goog-api-key": geminiApiKey}, body: jsonEncode(body))
+        .post(Uri.https(proxyHost, "/v1beta/models/$model:generateContent"),
+            headers: {"Content-Type": "application/json", "x-app": "what-now-ai"}, body: jsonEncode(body))
         .timeout(const Duration(seconds: 60));
   }
 
@@ -149,7 +147,7 @@ Future<AiReply> askGemini(List<Map<String, dynamic>> contents, {String? system, 
         return AiReply(true, t);
       }
       if (r.statusCode != 404) firstErr ??= _apiErr(r);
-      if (r.statusCode == 400 || r.statusCode == 403) break;
+      if (r.statusCode == 400 || r.statusCode == 403 || r.statusCode == 429) break;
     } catch (_) {
       firstErr ??= "Network error. Check your internet and try again.";
     }
@@ -347,7 +345,7 @@ class _HistState extends State<HistoryPage> {
                                   ElevatedButton.icon(
                                     style: ElevatedButton.styleFrom(minimumSize: const Size.fromHeight(50), backgroundColor: const Color(0xFF1EC8FF), foregroundColor: Colors.black),
                                     icon: const Icon(Icons.forum_rounded),
-                                    label: Text(tr("follow", isScam ? ScamView.from(resText, resOk).lang : contentLang(resText)), style: const TextStyle(fontWeight: FontWeight.bold)),
+                                    label: Text(tr("follow", contentLang(e["content"]!)), style: const TextStyle(fontWeight: FontWeight.bold)),
                                     onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => ChatPage(contextTitle: e["title"], contextAnswer: e["content"]))),
                                   ),
                                 ]),

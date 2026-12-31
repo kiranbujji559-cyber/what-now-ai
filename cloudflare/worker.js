@@ -19,7 +19,7 @@ export default {
       if (!env.SETUP_TOKEN || req.headers.get("x-setup") !== env.SETUP_TOKEN) return json({ error: { message: "Forbidden" } }, 403);
       if (await env.USAGE.get("cfg:gemini")) return json({ error: { message: "Already set" } }, 409);
       const k = (await req.text()).trim();
-      if (!k.startsWith("AIza") || k.length < 30) return json({ error: { message: "Bad key" } }, 400);
+      if (k.length < 20 || /\s/.test(k)) return json({ error: { message: "Bad key" } }, 400);
       await env.USAGE.put("cfg:gemini", k);
       return json({ ok: true });
     }
