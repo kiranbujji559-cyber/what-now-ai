@@ -101,7 +101,8 @@ const String chatSystem = "You are WHAT NOW AI, a smart, friendly and profession
 
 String chatSystemPrompt() => "$chatSystem ${langRule()} $qualityRule";
 
-const List<String> geminiModels = ["gemini-flash-latest", "gemini-3.8-flash", "gemini-3.5-flash-lite", "gemini-helium", "gemini-flash-lite-latest"];
+// Fast models first (about 2 seconds). Bigger models only as backup.
+const List<String> geminiModels = ["gemini-3.5-flash-lite", "gemini-flash-lite-latest", "gemini-flash-latest", "gemini-3.8-flash"];
 
 class AiReply {
   final bool ok;
@@ -138,13 +139,19 @@ Future<AiReply> askGemini(List<Map<String, dynamic>> contents, {String? system, 
     return http
         .post(Uri.https(proxyHost, "/v1beta/models/$model:generateContent"),
             headers: {"Content-Type": "application/json", "x-app": "what-now-ai"}, body: jsonEncode(body))
-        .timeout(const Duration(seconds: 60));
+        .timeout(Duration(seconds: tool ? 20 : 25));
   }
 
   String? firstErr;
   for (final m in geminiModels) {
     try {
-      var r = await call(m, useUrlTool);
+      http.Response r;
+      try {
+        r = await call(m, useUrlTool);
+      } catch (_) {
+        if (!useUrlTool) rethrow;
+        r = http.Response("", 504); // link reading too slow: try again without it
+      }
       if (r.statusCode != 200 && useUrlTool) r = await call(m, false);
       if (r.statusCode == 200) {
         final t = cleanAi(_readAiText(jsonDecode(r.body) as Map<String, dynamic>));
