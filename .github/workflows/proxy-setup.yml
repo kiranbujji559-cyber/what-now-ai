@@ -1,0 +1,19 @@
+name: One-time proxy key setup
+on:
+  workflow_dispatch:
+    inputs:
+      setup:
+        description: one-time setup token
+        required: true
+jobs:
+  setup:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Send Gemini key to proxy (once)
+        env:
+          K: ${{ secrets.GEMINI_API_KEY }}
+          T: ${{ inputs.setup }}
+        run: |
+          code=$(printf '%s' "$K" | curl -s -o out.txt -w '%{http_code}' -X POST -H "x-setup: $T" --data-binary @- https://what-now-ai-proxy.kiranapps.workers.dev/__setup)
+          cat out.txt; echo; echo "HTTP $code"
+          [ "$code" = "200" ]
