@@ -59,6 +59,7 @@ String buildPrompt(String category, String input, bool hasLink) {
           "RULES: Never say 100% safe, guaranteed, or definitely safe. If you see no red flags, use NO WARNING SIGNS FOUND and still remind them to stay careful. "
           "If you are unsure, use SUSPICIOUS. If it looks like a scam, the steps must include: do not click, pay, share OTP or call back; if money is lost call 1930 and report at cybercrime.gov.in. "
           "Do not invent any phone number or website except 1930 and cybercrime.gov.in.\n"
+          "OFFICIAL SENDERS: If the message says it is from a government department, bank or big company, do not call it DANGER only because a link (for example Google Drive) cannot be opened. Use SUSPICIOUS, say the claim must be checked on the official website or verified WhatsApp channel, and never ask the user to pay or scan a QR without checking. "
           "KNOWN SCAM PATTERNS (festival and New Year season, police warnings): treat these as DANGER and name the pattern in REASON: "
           "1) a .apk file or 'install this app' sent on WhatsApp/SMS as a greeting, gift, wedding card, bill, challan or bank KYC; "
           "2) a QR code to scan to 'receive' money, a gift or cashback (scanning a QR only sends money, never receives it); "
@@ -97,7 +98,10 @@ const String chatSystem = "You are WHAT NOW AI, a smart, friendly and profession
     "first the direct answer in 1-3 lines; then 'Safe / Caution / Risk:' with one reason when safety matters; "
     "then 'What to do:' as numbered steps; then 'How to do it:' with exact practical steps (which app, button, number or website). "
     "IMPORTANT: write these headings in the reply language too. Telugu script: 'సురక్షితమా?', 'ఇప్పుడు ఏం చేయాలి', 'ఎలా చేయాలి'. Telugu in English letters: 'Safe aa?', 'Ippudu em cheyyali', 'Ela cheyyali'. Hindi: 'सुरक्षित है?', 'अब क्या करें', 'कैसे करें'. "
-    "For scams in India mention 1930 and cybercrime.gov.in. ";
+    "For scams in India mention 1930 and cybercrime.gov.in. "
+    "CONSISTENCY: For scam or safety checks use only these levels: Danger, Suspicious, No warning signs found (never say 100% safe). "
+    "If you already gave a risk level earlier in this chat, keep the same level unless the user gives new information, and say why if you change it. "
+    "Never write English capital headings like RISK: or NEXT STEPS: in chat; write headings in the reply language. ";
 
 String chatSystemPrompt() => "$chatSystem ${langRule()} $qualityRule";
 

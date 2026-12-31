@@ -85,7 +85,7 @@ List<String> section(String t, List<String> names) {
     final h = headOf(line);
     if (h != null) {
       on = names.contains(h.$1);
-      if (on && h.$2.isNotEmpty) out.add(h.$2);
+      if (on && h.$2.isNotEmpty) out.add(h.$2.replaceFirst(RegExp(r'^(\d+[.)]|[-•*])\s*'), ''));
       continue;
     }
     if (on && line.isNotEmpty) out.add(line.replaceFirst(RegExp(r'^(\d+[.)]|[-•*])\s*'), ''));

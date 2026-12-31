@@ -7,6 +7,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:share_plus/share_plus.dart';
 import 'extra_pages.dart';
 import 'voice.dart';
+import 'action_card.dart';
 
 class ChatMsg {
   final bool user;
@@ -55,7 +56,9 @@ class _ChatState extends State<ChatPage> {
     }
     if (widget.contextAnswer != null) {
       msgs.add(ChatMsg(true, "Check this: ${widget.contextTitle ?? ""}"));
-      msgs.add(ChatMsg(false, widget.contextAnswer!));
+      final ca = widget.contextAnswer!;
+      final isScamCtx = RegExp(r'^\s*RISK\s*:', caseSensitive: false, multiLine: true).hasMatch(ca);
+      msgs.add(ChatMsg(false, isScamCtx ? ScamView.from(ca, true).plain() : ca));
     }
     if ((widget.initialText ?? "").trim().isNotEmpty || widget.initialFile != null) {
       file = widget.initialFile;

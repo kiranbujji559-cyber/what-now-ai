@@ -86,8 +86,30 @@ class _LoginState extends State<LoginScreen> {
   Future<void> googleSignIn() async {
     setState(() => loading = true);
     try {
-      final gUser = await GoogleSignIn().signIn();
+      final g = GoogleSignIn();
+      try { await g.signOut(); } catch (_) {} // always show the account list
+      final gUser = await g.signIn();
       if (gUser == null) { setState(() => loading = false); return; }
+      if (!mounted) return;
+      final go = await showDialog<bool>(context: context, barrierDismissible: false, builder: (_) => AlertDialog(
+        backgroundColor: const Color(0xFF1C2340),
+        title: const Text("Continue with this account?"),
+        content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(gUser.displayName ?? "Google user", style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+          const SizedBox(height: 4),
+          Text(gUser.email, style: const TextStyle(color: Colors.white70)),
+        ]),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text("Use another account")),
+          ElevatedButton(onPressed: () => Navigator.pop(context, true), child: const Text("Continue")),
+        ],
+      ));
+      if (go != true) {
+        try { await g.signOut(); } catch (_) {}
+        if (mounted) setState(() => loading = false);
+        if (go == false) return googleSignIn();
+        return;
+      }
       if (firebaseReady) {
         final gAuth = await gUser.authentication;
         await FirebaseAuth.instance.signInWithCredential(GoogleAuthProvider.credential(accessToken: gAuth.accessToken, idToken: gAuth.idToken));
